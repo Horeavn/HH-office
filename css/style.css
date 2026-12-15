@@ -8,3 +8,5 @@ input{width:100%;min-width:0;border:1px solid #d5e0eb;border-radius:10px;padding
 .monthbar #calendarWeekday{display:block;margin-bottom:4px;font-size:15px}.monthbar #month{display:block;font-size:24px}
 
 #summary .tiles .electric,#summary .tiles .water{font-size:16px}#summary .tiles b{font-size:20px}.reportoffice{background:#f0f4f9;border-radius:12px;padding:14px;margin-top:10px}.reportoffice summary{cursor:pointer;font-weight:600;overflow-wrap:anywhere}.reportoffice p{font-size:14px;overflow-wrap:anywhere}
+
+.warning-text,#billStatus.warning-text{color:#b91c1c;font-weight:700}
