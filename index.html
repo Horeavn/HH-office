@@ -189,11 +189,12 @@
           </div>
           <label>Phụ phí điện (%)<input name="electricSurcharge" type="number" min="0" step="any" required value="0"></label>
           <label class="check"><input name="priceForAll" type="checkbox"> Áp dụng giá này cho tất cả văn phòng</label>
-          <label id="priceMonthLabel" hidden>Nếu đổi giá, áp dụng từ tháng<input name="priceMonth" type="month"></label>
+          <label id="priceMonthLabel" hidden>Giá trên áp dụng từ tháng (để trống nếu không đổi giá)<input name="priceMonth" type="month"></label>
           <label>Tiền thuê hàng tháng (đ, không bắt buộc)<input name="rent" type="number" min="0" step="1"></label>
           <label>Trạng thái cho thuê<select name="rentalStatus"><option value="UNKNOWN">Chưa xác định</option><option value="RENTED">Đang cho thuê</option><option value="VACANT">Đang trống</option></select></label>
           <label>Tháng hiệu lực<input name="rentalMonth" type="month"></label>
           <label class="check"><input name="newTenant" type="checkbox"> Khách thuê mới</label>
+          <label class="check" id="sameTenantLabel" hidden><input name="sameTenant" type="checkbox"> Khách cũ quay lại (tiếp tục công nợ cũ)</label>
           <p id="error" role="alert"></p>
           <button type="submit">Lưu văn phòng</button>
           <button type="button" id="cancel" class="secondary">Hủy</button>

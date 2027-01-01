@@ -13,9 +13,9 @@ Mỗi máy có một file tự động mỗi ngày, giữ 30 ngày gần nhất 
 
 ## Quy tắc đang áp dụng
 
-- Đổi giá: sửa giá trong văn phòng và chọn tháng áp dụng; có thể áp dụng cho tất cả. Hóa đơn đã lập giữ giá cũ.
+- Đổi giá: sửa giá trong văn phòng và chọn tháng áp dụng; có thể áp dụng cho tất cả. Để trống tháng là không đổi giá. Giá mới thay mọi mốc giá đã đặt từ tháng đó; hóa đơn đã lập giữ giá cũ.
 - Hủy hóa đơn: chỉ kỳ mới nhất và chưa thanh toán; có nhật ký trong Cài đặt.
-- Khách mới: nợ của khách cũ được theo dõi riêng, không in vào thông báo của khách mới.
+- Khách mới: nợ của khách cũ được theo dõi riêng, không in vào thông báo của khách mới. Từ trống sang cho thuê được coi là khách mới, trừ khi chọn "Khách cũ quay lại".
 - Phòng trống: chỉ ghi chỉ số, không tính tiền.
 
 ## Cấu trúc

@@ -115,6 +115,27 @@ test('Giao diện: phục hồi từ Drive', async () => {
   ok(/P101 · kỳ/.test(text('voidedList')), 'nhật ký hủy');
 });
 
+test('Kiểm toán M-1: ngắt rồi kết nối lại thì gửi dữ liệu lên ngay', async () => {
+  await until(() => !$('driveDisconnect').disabled, 'nút ngắt kết nối');
+  $('driveDisconnect').click();
+  drive.files.clear();
+  equal($('syncBanner').dataset.kind, 'warning');
+  $('syncAction').click();
+  await until(() => drive.files.size === 1, 'dữ liệu lên tài khoản mới');
+});
+
+test('Giao diện: đổi giá tự gợi ý tháng; mở form không đổi gì thì giữ giá', async () => {
+  page('catalog');
+  await until(() => $('offices').querySelector('.office'), 'danh mục');
+  $('offices').querySelector('.office').click();
+  const { elements } = $('officeForm');
+  equal([elements.priceMonth.value, $('priceMonthLabel').hidden], ['', false]);
+  elements.electricPrice.value = 3500; elements.electricPrice.oninput();
+  equal(elements.priceMonth.value, addMonths(month, 1));
+  $('officeForm').requestSubmit();
+  await until(() => /3\.500/.test(text('offices')), 'giá mới trong danh mục');
+});
+
 test('Không vi phạm CSP', () => equal(violations, []));
 
 test('Service worker: đủ file, đúng phiên bản', async () => {

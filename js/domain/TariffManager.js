@@ -1,6 +1,7 @@
 import { addMonths, isMonth, toMonthKey } from '../core/utils.js';
 
 export const PRICE_FIELDS = Object.freeze(['electricPrice', 'waterPrice', 'electricSurcharge']);
+const MAX_MONTHS_AHEAD = 12;
 
 /** Bảng giá theo tháng hiệu lực. Giá trên văn phòng là giá gốc, áp dụng trước mốc đầu tiên. */
 export class TariffManager {
@@ -28,16 +29,26 @@ export class TariffManager {
     return next > current ? next : current;
   }
 
-  /** Kiểm tra và tạo bản ghi giá mới; không cho tác động tới kỳ đã lập hóa đơn. */
-  static create(office, tariffs, bills, prices, effectiveMonth) {
-    if (!isMonth(effectiveMonth)) throw Error('Chọn tháng bắt đầu áp dụng giá mới.');
-    if (bills.some(bill => bill.officeId === office.id && bill.month >= effectiveMonth)) {
+  /** Các mốc giá sẽ bị thay khi đặt giá mới từ `month`. */
+  static from(tariffs, officeId, month) {
+    return this.forOffice(tariffs, officeId).filter(tariff => tariff.effectiveMonth >= month);
+  }
+
+  /**
+   * Kế hoạch đổi giá: giá mới áp dụng từ `month` trở đi và thay mọi mốc từ tháng đó.
+   * Nhờ vậy mốc nhập nhầm luôn sửa lại được, miễn là chưa lập hóa đơn.
+   */
+  static plan(office, tariffs, bills, prices, month) {
+    if (!isMonth(month)) throw Error('Chọn tháng bắt đầu áp dụng giá mới.');
+    if (month > addMonths(toMonthKey(), MAX_MONTHS_AHEAD)) {
+      throw Error('Tháng áp dụng giá quá xa so với hiện tại. Kiểm tra lại tháng và năm.');
+    }
+    if (bills.some(bill => bill.officeId === office.id && bill.month >= month)) {
       throw Error(`${office.code}: giá mới phải áp dụng sau kỳ đã lập hóa đơn.`);
     }
-    const last = this.forOffice(tariffs, office.id).at(-1);
-    if (last && last.effectiveMonth > effectiveMonth) {
-      throw Error(`${office.code}: đã có giá áp dụng từ ${last.effectiveMonth}. Chọn tháng đó hoặc muộn hơn.`);
-    }
-    return { officeId: office.id, effectiveMonth, ...this.#pick(prices) };
+    const remove = this.from(tariffs, office.id, month);
+    const kept = tariffs.filter(tariff => !remove.includes(tariff));
+    const unchanged = this.same(prices, this.at(office, kept, month));
+    return { remove, add: unchanged ? null : { officeId: office.id, effectiveMonth: month, ...this.#pick(prices) } };
   }
 }

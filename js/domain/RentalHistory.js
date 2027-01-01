@@ -3,7 +3,7 @@ import { isMonth } from '../core/utils.js';
 export const RENTAL_STATUS = Object.freeze({ RENTED: 'RENTED', VACANT: 'VACANT', UNKNOWN: 'UNKNOWN' });
 export const RENTAL_LABEL = Object.freeze({ RENTED: 'Đang cho thuê', VACANT: 'Đang trống', UNKNOWN: 'Chưa xác định' });
 
-/** Lịch sử thuê của một văn phòng: danh sách {month, status, newTenant?}. */
+/** Lịch sử thuê của một văn phòng: danh sách {month, status, newTenant?, sameTenant?}. */
 export class RentalHistory {
   static entries(office) {
     const history = Array.isArray(office?.rentalHistory) ? office.rentalHistory : [];
@@ -19,17 +19,18 @@ export class RentalHistory {
    * Lần khai báo đầu tiên không tách đợt: các kỳ trước đó vẫn là của cùng một khách.
    */
   static tenancyKey(office, month) {
-    let key = 'tenant:';
+    let tenant = 'tenant:';
+    let key = tenant;
     this.entries(office).filter(entry => entry.month <= month).forEach((entry, index) => {
-      if (entry.status === RENTAL_STATUS.VACANT) key = `vacant:${entry.month}`;
-      else if (index > 0 || entry.newTenant) key = `tenant:${entry.month}`;
-      else key = 'tenant:';
+      if (entry.status === RENTAL_STATUS.VACANT) { key = `vacant:${entry.month}`; return; }
+      if (!entry.sameTenant && (index > 0 || entry.newTenant)) tenant = `tenant:${entry.month}`;
+      key = tenant;
     });
     return key;
   }
 
   /** Trả về lịch sử mới sau khi áp dụng trạng thái trong form. */
-  static change(office, { status, month, newTenant }, billMonths) {
+  static change(office, { status, month, newTenant, sameTenant }, billMonths) {
     const history = this.entries(office);
     const last = history.at(-1);
     if (!status || status === RENTAL_STATUS.UNKNOWN) {
@@ -38,6 +39,7 @@ export class RentalHistory {
     }
     if (![RENTAL_STATUS.RENTED, RENTAL_STATUS.VACANT].includes(status)) throw Error('Trạng thái thuê không hợp lệ.');
     if (newTenant && status !== RENTAL_STATUS.RENTED) throw Error('Chỉ chọn "Khách thuê mới" khi văn phòng đang cho thuê.');
+    if (newTenant && sameTenant) throw Error('Chỉ chọn một: khách thuê mới hoặc khách cũ quay lại.');
     if (!isMonth(month)) throw Error('Chọn tháng hiệu lực.');
     if (last && last.status === status && last.month === month && (!newTenant || last.newTenant)) return history;
 
@@ -53,9 +55,14 @@ export class RentalHistory {
     if (hasBillFrom(month)) throw Error('Tháng hiệu lực phải sau kỳ đã lưu.');
     if (last && month < last.month) throw Error('Không thể đổi trạng thái về kỳ trước.');
     if (last?.month === month) history.pop();
-    // Khai báo nhầm rồi đổi lại trong cùng tháng: quay về đợt thuê cũ.
-    if (!newTenant && history.at(-1)?.status === status) return history;
-    history.push({ month, status, ...(newTenant ? { newTenant: true } : {}) });
+    const fromVacant = status === RENTAL_STATUS.RENTED && last?.status === RENTAL_STATUS.VACANT;
+    if (fromVacant && sameTenant) {
+      // Cùng tháng với lúc báo trống: coi như chưa từng trống.
+      if (history.at(-1)?.status !== RENTAL_STATUS.RENTED) history.push({ month, status, sameTenant: true });
+      return history;
+    }
+    // Từ trống sang cho thuê mặc định là khách mới, để không chuyển nhầm nợ.
+    history.push({ month, status, ...(newTenant || fromVacant ? { newTenant: true } : {}) });
     return history;
   }
 }

@@ -47,6 +47,7 @@ export class SyncManager {
   }
 
   async connect() {
+    const firstTime = !this.drive.remembered;
     try {
       await this.drive.connect();
       this.error = '';
@@ -54,7 +55,8 @@ export class SyncManager {
       this.error = error.message;
       throw error;
     } finally { this.#emit(); }
-    if (!this.pending && !(await this.database.getSetting(LAST_DRIVE)) && (await this.database.all('offices')).length) {
+    // Vừa bật lại hoặc đổi tài khoản: Drive có thể chưa có gì, nên luôn gửi một bản.
+    if (firstTime && (await this.database.all('offices')).length) {
       this.markChanged();
     } else void this.flush();
   }

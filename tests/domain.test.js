@@ -58,7 +58,8 @@ test('H2: đổi giá nhiều lần, hóa đơn cũ giữ giá cũ', async () =>
   await fails(() => change({ electricPrice: '3500', priceMonth: '2026-01' }), /sau kỳ đã lập/);
   await change({ electricPrice: '3500', priceMonth: '2026-03' });
   await change({ electricPrice: '4000', waterPrice: '12000', priceMonth: '2026-04' });
-  await fails(() => change({ electricPrice: '5000', waterPrice: '12000', priceMonth: '2026-02' }), /2026-04/);
+  await fails(() => change({ electricPrice: '5000', waterPrice: '12000' }), /Chọn tháng/);
+  await change({ name: 'Chỉ đổi tên', electricPrice: '4000', waterPrice: '12000' });
   const prices = [];
   for (const [month, electric] of [['2026-02', 200], ['2026-03', 250], ['2026-04', 300]]) {
     const bill = await billing.save(office.id, month, reading(electric, electric / 10));
@@ -139,7 +140,47 @@ test('L1: trạng thái thuê không bị bỏ qua âm thầm', () => {
   equal(change({ status: 'RENTED', month: '2026-03' }), [{ month: '2026-03', status: 'RENTED' }]);
   equal(change({ status: 'VACANT', month: '2026-03' }, ['2026-02']).length, 2);
   const mistaken = { rentalHistory: [...office.rentalHistory, { month: '2026-03', status: 'VACANT' }] };
-  equal(RentalHistory.change(mistaken, { status: 'RENTED', month: '2026-03' }, []), office.rentalHistory);
+  equal(RentalHistory.change(mistaken, { status: 'RENTED', month: '2026-03', sameTenant: true }, []), office.rentalHistory);
+});
+
+test('Kiểm toán H-1: mốc giá nhập nhầm tháng kéo sớm lại và hủy được', async () => {
+  const { database, offices, billing } = setup();
+  const office = await offices.save({ ...FORM, code: 'A' });
+  await billing.save(office.id, '2026-01', reading(150, 15));
+  const change = more => offices.save({ ...FORM, code: 'A', ...more }, office.id);
+  await fails(() => change({ electricPrice: '3500', priceMonth: '2072-01' }), /quá xa/);
+  await change({ electricPrice: '3500', priceMonth: '2026-10' });
+  await change({ electricPrice: '3500', priceMonth: '2026-02' });
+  equal((await billing.context(office.id, '2026-02')).electricPrice, 3500);
+  equal((await database.all('tariffs')).map(item => item.effectiveMonth), ['2026-02']);
+  await change({ electricPrice: '3000', priceMonth: '2026-02' });
+  equal([(await database.all('tariffs')).length, (await billing.context(office.id, '2026-02')).electricPrice], [0, 3000]);
+});
+
+test('Kiểm toán H-2: áp dụng cho tất cả không bỏ sót nơi đã có mốc tương lai', async () => {
+  const { offices, billing } = setup();
+  const a = await offices.save({ ...FORM, code: 'A' });
+  const b = await offices.save({ ...FORM, code: 'B' });
+  await billing.save(b.id, '2026-01', reading(150, 15));
+  await offices.save({ ...FORM, code: 'B', electricPrice: '3500', priceMonth: '2026-04' }, b.id);
+  await offices.save({ ...FORM, code: 'A', electricPrice: '3500', priceMonth: '2026-02', priceForAll: 'on' }, a.id);
+  equal((await billing.context(b.id, '2026-02')).electricPrice, 3500);
+});
+
+test('Kiểm toán L-1: văn phòng chưa có hóa đơn không mất mốc giá tương lai', async () => {
+  const { database, offices } = setup();
+  const office = await offices.save({ ...FORM, code: 'A' });
+  await offices.save({ ...FORM, code: 'A', electricPrice: '3500', priceMonth: '2026-04', priceForAll: 'on' }, office.id);
+  await fails(() => offices.save({ ...FORM, code: 'A', electricPrice: '3200' }, office.id), /Chọn tháng/);
+  equal((await database.all('tariffs')).length, 1);
+});
+
+test('Kiểm toán M-2: từ trống sang cho thuê mặc định là khách mới', () => {
+  const office = { rentalHistory: [{ month: '2026-01', status: 'RENTED' }, { month: '2026-03', status: 'VACANT' }] };
+  const key = (input, month) => RentalHistory.tenancyKey({ rentalHistory: RentalHistory.change(office, input, []) }, month);
+  equal(key({ status: 'RENTED', month: '2026-03' }, '2026-03'), 'tenant:2026-03');
+  equal(key({ status: 'RENTED', month: '2026-05' }, '2026-05'), 'tenant:2026-05');
+  equal(key({ status: 'RENTED', month: '2026-05', sameTenant: true }, '2026-05'), 'tenant:');
 });
 
 test('Thay đồng hồ', async () => {

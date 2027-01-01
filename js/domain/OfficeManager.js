@@ -26,7 +26,7 @@ export class OfficeManager {
 
   /**
    * Lưu văn phòng. Khi đã có hóa đơn, chỉ số ban đầu bị khóa,
-   * còn thay đổi giá được ghi thành mốc giá mới theo `priceMonth`.
+   * còn thay đổi giá được ghi thành mốc giá mới theo `priceMonth`. Để trống `priceMonth` là không đổi giá.
    */
   save(data, id = null) {
     const code = data.code.trim().toUpperCase();
@@ -49,26 +49,23 @@ export class OfficeManager {
         throw Error('Văn phòng đã có hóa đơn. Không thể sửa chỉ số ban đầu.');
       }
       const rentalHistory = RentalHistory.change(old,
-        { status: data.rentalStatus, month: data.rentalMonth, newTenant: data.newTenant === 'on' },
+        { status: data.rentalStatus, month: data.rentalMonth, newTenant: data.newTenant === 'on', sameTenant: data.sameTenant === 'on' },
         ownBills.map(bill => bill.month));
       const office = { ...old, id: old?.id || crypto.randomUUID(), code, name, ...initial, rent, rentalHistory };
 
       const applyAll = data.priceForAll === 'on';
-      const changed = !old || !TariffManager.same(prices, TariffManager.latest(old, tariffs));
-      if (!ownBills.length && !applyAll) {
-        if (changed) {
-          Object.assign(office, prices);
-          for (const tariff of TariffManager.forOffice(tariffs, office.id)) {
-            await tx.remove('tariffs', [tariff.officeId, tariff.effectiveMonth]);
-          }
-        }
-      } else {
-        if (!old) Object.assign(office, prices);
-        const targets = applyAll ? [...offices.filter(item => item.id !== office.id), office] : [office];
-        for (const target of targets) {
-          if (TariffManager.same(prices, TariffManager.latest(target, tariffs))) continue;
-          await tx.put('tariffs', TariffManager.create(target, tariffs, bills, prices, data.priceMonth));
-        }
+      const ownTariffs = TariffManager.forOffice(tariffs, office.id);
+      if (!old || (!ownBills.length && !ownTariffs.length && !applyAll)) {
+        Object.assign(office, prices);
+      } else if (!data.priceMonth && !TariffManager.same(prices, TariffManager.latest(old, tariffs))) {
+        throw Error('Chọn tháng bắt đầu áp dụng giá mới.');
+      }
+      const targets = applyAll ? [...offices.filter(item => item.id !== office.id), office]
+        : old && data.priceMonth && (ownBills.length || ownTariffs.length) ? [office] : [];
+      for (const target of targets) {
+        const { remove, add } = TariffManager.plan(target, tariffs, bills, prices, data.priceMonth);
+        for (const tariff of remove) await tx.remove('tariffs', [tariff.officeId, tariff.effectiveMonth]);
+        if (add) await tx.put('tariffs', add);
       }
 
       if (old && (old.name !== name || old.code !== code)) {

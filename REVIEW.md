@@ -4,8 +4,21 @@
 - Phạm vi: toàn bộ 17 file trong Git (HTML, CSS, 11 file JS, service worker, manifest, 2 icon). Không sửa mã ứng dụng.
 - Kết luận: **FAIL** — Không đạt yêu cầu để dùng lâu dài. Phép tính tiền cơ bản đúng, nhưng 4 lỗi mức HIGH làm sai tiền thu hoặc khiến dữ liệu không sửa được.
 
-> **Cập nhật 01/01/2027 – V1.2.0:** đã sửa H1–H4, M1–M8 và L1–L12; bằng chứng là bộ kiểm thử `python tests/run.py` (31/31 đạt). Vị trí file:dòng bên dưới thuộc bản V1.1.1 (`2d527a8`).
-> Giới hạn còn lại: M5 – trình duyệt có thể từ chối giữ dữ liệu lâu dài; M7 – Drive vẫn chỉ là sao lưu, không đồng bộ; L11 – đã thêm CSP nhưng mã truy cập Google vẫn lưu trong `localStorage`. Chưa thử với tài khoản Google thật và iPhone/Safari. Kiểm toán độc lập V1.2.0 chưa có kết luận.
+> **Cập nhật 01/01/2027 – V1.2.0:** đã sửa H1–H4, M1–M8 và L1–L12; bằng chứng là bộ kiểm thử `python tests/run.py` (37/37 đạt). Vị trí file:dòng bên dưới thuộc bản V1.1.1 (`2d527a8`).
+> Giới hạn còn lại: M5 – trình duyệt có thể từ chối giữ dữ liệu lâu dài; M7 – Drive vẫn chỉ là sao lưu, không đồng bộ; L11 – đã thêm CSP nhưng mã truy cập Google vẫn lưu trong `localStorage`. Chưa thử với tài khoản Google thật và iPhone/Safari. 
+>
+> **Kiểm toán độc lập V1.2.0, lần 1: FAIL** (commit `e30ac0f`). Các phát hiện và cách đã sửa, mỗi mục có kiểm thử riêng:
+> - HIGH – mốc giá nhập nhầm tháng không kéo sớm lại được: giá mới nay thay mọi mốc từ tháng đã chọn, có hỏi lại; chặn tháng xa hơn 12 tháng.
+> - HIGH – "áp dụng cho tất cả" bỏ sót nơi đã có mốc giá tương lai: nay so với giá đang hiệu lực tại tháng áp dụng.
+> - MEDIUM – kết nối lại hoặc đổi tài khoản Drive không gửi dữ liệu ngay: nay luôn gửi một bản.
+> - MEDIUM – từ trống sang cho thuê cùng tháng bị gộp vào khách cũ: nay mặc định là khách mới, có ô "Khách cũ quay lại".
+> - LOW – văn phòng chưa có hóa đơn mất mốc giá tương lai: đã sửa.
+>
+> **Kiểm toán độc lập V1.2.0, lần 2: PASS WITH NOTES.** Cả năm lỗi trên đã hết. Còn mở hai điểm mức LOW:
+> - N-1 (`js/domain/RentalHistory.js`): khách mới bị đổi nhầm sang Trống rồi đổi lại trong cùng tháng, kèm tích "Khách cũ quay lại", thì bị gộp nợ với khách trước. Không tích ô đó thì đúng.
+> - N-2 (`js/backup/DriveManager.js`): đăng nhập Google quá 120 giây sau khi ngắt kết nối thì app có thể báo "đã lưu" trước khi gửi bản đầu tiên; lần lưu kế tiếp sẽ gửi.
+>
+> Đã thử nâng cấp từ V1.1.1 trên cùng hồ sơ trình duyệt: dữ liệu, công nợ, bộ nhớ offline và file sao lưu cũ đều dùng được.
 
 ## 1. Tóm tắt
 
