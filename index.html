@@ -1,1 +1,209 @@
-<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#102a43"><title>Huyền Hùng</title><link rel="stylesheet" href="css/style.css"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icons/icon-192.png"></head><body><main><header><div class="logo">HH</div><div><h1>Huyền Hùng</h1><small>QUẢN LÝ ĐIỆN NƯỚC</small></div><button id="settingsButton" aria-label="Cài đặt" class="gear">⚙</button></header><div id="home" class="page"><section class="hero monthbar"><small id="calendarWeekday"></small><strong id="month"></strong></section><button class="navcard" data-page="catalog"><span class="navicon catalog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V3h14v18M9 7h1m4 0h1M9 11h1m4 0h1M9 15h1m4 0h1"/></svg></span><strong>Danh mục văn phòng</strong><span class="arrow">›</span></button><button class="navcard" data-page="reading"><span class="navicon reading"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2M9 10h6M9 14h6"/></svg></span><strong>Nhập chỉ số điện, nước</strong><span class="arrow">›</span></button><button class="navcard" data-page="summary"><span class="navicon summary"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18M8 17v-5m5 5V8m5 9V4"/></svg></span><strong>Tổng hợp</strong><span class="arrow">›</span></button></div><div id="catalog" class="page" hidden><button class="back secondary">‹ Trang chủ</button><section><h2>Danh mục văn phòng</h2><button id="add">+ Thêm văn phòng</button><input id="search" placeholder="Tìm mã hoặc tên văn phòng" aria-label="Tìm văn phòng"><div id="offices"></div><p id="status" role="status"></p></section></div><div id="reading" class="page" hidden><button class="back secondary">‹ Trang chủ</button><section><h2>Nhập chỉ số điện, nước</h2><form id="readingForm"><label>Kỳ tháng<input id="billMonth" type="month" required></label><label>Văn phòng<select id="billOffice" required></select></label><div id="readingFields" hidden><h3 class="electric">Điện</h3><div class="fields"><label>Chỉ số cũ<input id="oldElectric" readonly></label><label>Chỉ số mới<input id="newElectric" type="number" min="0" step="any" required></label></div><p id="electricInfo"></p><h3 class="water">Nước</h3><div class="fields"><label>Chỉ số cũ<input id="oldWater" readonly></label><label>Chỉ số mới<input id="newWater" type="number" min="0" step="any" required></label></div><p id="waterInfo"></p><label>Tiền thuê tháng này (đ, không bắt buộc)<input id="billRent" type="number" min="0" step="1"></label><div id="meterOptions"><label><input type="checkbox" id="replaceElectric"> Thay đồng hồ điện</label><div id="meterElectric" hidden><label>Chỉ số cuối đồng hồ cũ<input id="endElectric" type="number" min="0" step="any"></label><label>Chỉ số đầu đồng hồ mới<input id="startElectric" type="number" min="0" step="any"></label></div><label><input type="checkbox" id="replaceWater"> Thay đồng hồ nước</label><div id="meterWater" hidden><label>Chỉ số cuối đồng hồ cũ<input id="endWater" type="number" min="0" step="any"></label><label>Chỉ số đầu đồng hồ mới<input id="startWater" type="number" min="0" step="any"></label></div></div><p id="rentalInfo"></p><label id="reasonLabel" hidden>Lý do bất thường<input id="alertReason"></label><div id="billPreview" class="billpreview"></div><button id="saveBill" type="submit">Lưu chỉ số</button></div><p id="billStatus" role="status"></p></form></section></div><div id="summary" class="page" hidden><button class="back secondary">‹ Trang chủ</button><section><h2>Tổng hợp điện nước và tiền thuê</h2><label>Kỳ tháng<input id="summaryMonth" type="month" required></label><p id="reportStatus" role="status"></p></section><div id="reportContent" hidden><section class="hero"><p>Tổng phải thu trong kỳ</p><strong id="reportTotal"></strong><div class="split"><div>Đã thanh toán<b id="reportPaid"></b></div><div>Chưa thanh toán<b id="reportUnpaid"></b></div></div></section><div class="tiles"><section><p class="electric">Tiền điện</p><b id="reportElectric"></b></section><section><p class="water">Tiền nước</p><b id="reportWater"></b></section><section><p>Tiền thuê</p><b id="reportRent"></b></section></div><section><h2>Công nợ đến kỳ đã chọn</h2><p>Nợ các kỳ trước: <b id="reportPrior"></b></p><p>Tổng còn nợ: <b id="reportDebt"></b></p></section><section><h2>Chi tiết từng văn phòng</h2><div id="reportRows"></div></section></div></div><div id="settings" class="page" hidden><button class="back secondary">‹ Trang chủ</button><section><h2>Sao lưu và phục hồi</h2><p id="backupLast">Chưa ghi nhận lần xuất sao lưu.</p><button id="backupExport">Sao lưu dữ liệu</button><label>Chọn file sao lưu JSON<input id="backupFile" type="file" accept=".json,application/json"></label><button id="backupRestore" class="secondary">Phục hồi dữ liệu</button><p id="backupStatus" role="status" aria-live="polite"></p><p>Hãy giữ file sao lưu ở nơi an toàn. Phục hồi sẽ thay thế toàn bộ dữ liệu hiện tại.</p></section><section><h2>Google Drive</h2><p id="driveLast"></p><p id="driveConnection" role="status"></p><p id="autoStatus" role="status"></p><button id="driveConnect">Kết nối Google Drive</button><button id="driveUpload" disabled>Sao lưu lên Google Drive</button><button id="driveList" class="secondary" disabled>Danh sách bản sao lưu</button><label>Chọn bản sao lưu<select id="driveFiles" disabled></select></label><button id="driveRestore" class="secondary" disabled>Phục hồi từ Drive</button><button id="driveDisconnect" class="secondary" disabled>Ngắt kết nối</button><p id="driveStatus" role="status"></p></section></div><dialog id="editor"><form id="officeForm"><h2 id="editorTitle">Thêm văn phòng</h2><label>Mã văn phòng<input name="code" required maxlength="30"></label><label>Tên văn phòng<input name="name" required maxlength="120"></label><div class="fields"><label>Chỉ số điện ban đầu (kWh)<input name="initialElectric" type="number" min="0" step="any" required></label><label>Chỉ số nước ban đầu (m³)<input name="initialWater" type="number" min="0" step="any" required></label><label>Đơn giá điện (đ/kWh)<input name="electricPrice" type="number" min="0" step="any" required></label><label>Đơn giá nước (đ/m³)<input name="waterPrice" type="number" min="0" step="any" required></label></div><label>Phụ phí điện (%)<input name="electricSurcharge" type="number" min="0" step="any" required value="0"></label><label>Tiền thuê hàng tháng (đ, không bắt buộc)<input name="rent" type="number" min="0" step="1"></label><label>Trạng thái cho thuê<select name="rentalStatus"><option value="UNKNOWN">Chưa xác định</option><option value="RENTED">Đang cho thuê</option><option value="VACANT">Đang trống</option></select></label><label>Tháng hiệu lực<input name="rentalMonth" type="month"></label><label><input name="newTenant" type="checkbox"> Khách thuê mới</label><p id="error" role="alert"></p><button type="submit">Lưu văn phòng</button><button type="button" id="cancel" class="secondary">Hủy</button></form></dialog></main><footer>Huyền Hùng · V1.1.1</footer><script async src="https://accounts.google.com/gsi/client"></script><script type="module" src="js/app.js"></script></body></html>
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; connect-src 'self' https://accounts.google.com/gsi/ https://www.googleapis.com; frame-src https://accounts.google.com/; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+    <meta name="theme-color" content="#102a43">
+    <title>Huyền Hùng</title>
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="manifest" href="manifest.json">
+    <link rel="apple-touch-icon" href="icons/icon-192.png">
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="logo">
+          HH
+        </div>
+        <div>
+          <h1>Huyền Hùng</h1>
+          <small>QUẢN LÝ ĐIỆN NƯỚC</small>
+        </div>
+        <button id="settingsButton" data-page="settings" aria-label="Cài đặt" class="gear">⚙</button>
+      </header>
+      <div id="syncBanner" class="syncbanner" role="status">
+        <span id="syncText"></span>
+        <button id="syncAction" type="button" hidden></button>
+      </div>
+      <div id="home" class="page">
+        <section class="hero monthbar">
+          <small id="calendarWeekday"></small>
+          <strong id="month"></strong>
+        </section>
+        <button class="navcard" data-page="catalog"><span class="navicon catalog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V3h14v18M9 7h1m4 0h1M9 11h1m4 0h1M9 15h1m4 0h1"/></svg></span><strong>Danh mục văn phòng</strong><span class="arrow">›</span></button>
+        <button class="navcard" data-page="reading"><span class="navicon reading"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2M9 10h6M9 14h6"/></svg></span><strong>Nhập chỉ số điện, nước</strong><span class="arrow">›</span></button>
+        <button class="navcard" data-page="summary"><span class="navicon summary"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18M8 17v-5m5 5V8m5 9V4"/></svg></span><strong>Tổng hợp</strong><span class="arrow">›</span></button>
+      </div>
+      <div id="catalog" class="page" hidden>
+        <button class="back secondary" data-page="home">‹ Trang chủ</button>
+        <section>
+          <h2>Danh mục văn phòng</h2>
+          <button id="add">+ Thêm văn phòng</button>
+          <input id="search" placeholder="Tìm mã hoặc tên văn phòng" aria-label="Tìm văn phòng">
+          <div id="offices">
+          </div>
+          <p id="status" role="status"></p>
+        </section>
+      </div>
+      <div id="reading" class="page" hidden>
+        <button class="back secondary" data-page="home">‹ Trang chủ</button>
+        <section>
+          <h2>Nhập chỉ số điện, nước</h2>
+          <form id="readingForm">
+            <label>Kỳ tháng<input id="billMonth" type="month" required></label>
+            <label>Văn phòng<select id="billOffice" required></select></label>
+            <div id="readingFields" hidden>
+              <h3 class="electric">Điện</h3>
+              <div class="fields">
+                <label>Chỉ số cũ<input id="oldElectric" readonly></label>
+                <label>Chỉ số mới<input id="newElectric" type="number" min="0" step="any" required></label>
+              </div>
+              <p id="electricInfo"></p>
+              <h3 class="water">Nước</h3>
+              <div class="fields">
+                <label>Chỉ số cũ<input id="oldWater" readonly></label>
+                <label>Chỉ số mới<input id="newWater" type="number" min="0" step="any" required></label>
+              </div>
+              <p id="waterInfo"></p>
+              <label id="rentLabel">Tiền thuê tháng này (đ, không bắt buộc)<input id="billRent" type="number" min="0" step="1"></label>
+              <div id="meterOptions">
+                <label class="check"><input type="checkbox" id="replaceElectric"> Thay đồng hồ điện</label>
+                <div id="meterElectric" hidden>
+                  <label>Chỉ số cuối đồng hồ cũ<input id="endElectric" type="number" min="0" step="any"></label>
+                  <label>Chỉ số đầu đồng hồ mới<input id="startElectric" type="number" min="0" step="any"></label>
+                </div>
+                <label class="check"><input type="checkbox" id="replaceWater"> Thay đồng hồ nước</label>
+                <div id="meterWater" hidden>
+                  <label>Chỉ số cuối đồng hồ cũ<input id="endWater" type="number" min="0" step="any"></label>
+                  <label>Chỉ số đầu đồng hồ mới<input id="startWater" type="number" min="0" step="any"></label>
+                </div>
+              </div>
+              <p id="rentalInfo"></p>
+              <label id="reasonLabel" hidden>Lý do bất thường<input id="alertReason"></label>
+              <div id="billPreview" class="billpreview">
+              </div>
+              <button id="saveBill" type="submit">Lưu hóa đơn</button>
+              <div id="voidBox" hidden>
+                <label>Nhập sai? Ghi lý do rồi hủy để nhập lại<input id="voidReason" maxlength="200"></label>
+                <button id="voidBill" type="button" class="danger">Hủy hóa đơn này</button>
+              </div>
+            </div>
+            <p id="billStatus" role="status"></p>
+          </form>
+        </section>
+      </div>
+      <div id="summary" class="page" hidden>
+        <button class="back secondary" data-page="home">‹ Trang chủ</button>
+        <section>
+          <h2>Tổng hợp điện nước và tiền thuê</h2>
+          <label>Kỳ tháng<input id="summaryMonth" type="month" required></label>
+          <p id="reportStatus" role="status"></p>
+        </section>
+        <div id="reportContent" hidden>
+          <section class="hero">
+            <p>Tổng phải thu trong kỳ</p>
+            <strong id="reportTotal"></strong>
+            <div class="split">
+              <div>
+                Đã thanh toán
+                <b id="reportPaid"></b>
+              </div>
+              <div>
+                Chưa thanh toán
+                <b id="reportUnpaid"></b>
+              </div>
+            </div>
+          </section>
+          <div class="tiles">
+            <section>
+              <p class="electric">Tiền điện</p>
+              <b id="reportElectric"></b>
+            </section>
+            <section>
+              <p class="water">Tiền nước</p>
+              <b id="reportWater"></b>
+            </section>
+            <section>
+              <p>Tiền thuê</p>
+              <b id="reportRent"></b>
+            </section>
+          </div>
+          <section>
+            <h2>Công nợ đến kỳ đã chọn</h2>
+            <p>Theo tình trạng thanh toán hiện tại.</p>
+            <p>Nợ các kỳ trước: <b id="reportPrior"></b></p>
+            <p>Trong đó nợ của đợt thuê khác: <b id="reportFormer"></b></p>
+            <p>Tổng còn nợ: <b id="reportDebt"></b></p>
+          </section>
+          <section>
+            <h2>Chi tiết từng văn phòng</h2>
+            <div id="reportRows">
+            </div>
+          </section>
+        </div>
+      </div>
+      <div id="settings" class="page" hidden>
+        <button class="back secondary" data-page="home">‹ Trang chủ</button>
+        <section>
+          <h2>Sao lưu ra file</h2>
+          <p id="backupLast">Chưa ghi nhận lần xuất sao lưu.</p>
+          <button id="backupExport">Tải file sao lưu</button>
+          <label>Chọn file sao lưu JSON<input id="backupFile" type="file" accept=".json,application/json"></label>
+          <button id="backupRestore" class="secondary">Phục hồi dữ liệu</button>
+          <p id="backupStatus" role="status" aria-live="polite"></p>
+          <p>Phục hồi sẽ thay thế toàn bộ dữ liệu trên máy này.</p>
+          <p id="storageInfo"></p>
+        </section>
+        <section>
+          <h2>Google Drive</h2>
+          <p id="driveLast"></p>
+          <p id="driveConnection" role="status"></p>
+          <p>Drive dùng để sao lưu, không đồng bộ giữa các máy. Chỉ nên nhập liệu trên một máy.</p>
+          <button id="driveConnect">Kết nối Google Drive</button>
+          <button id="driveUpload" disabled>Tạo thêm một bản sao lưu</button>
+          <button id="driveList" class="secondary" disabled>Danh sách bản sao lưu</button>
+          <label>Chọn bản sao lưu<select id="driveFiles" disabled></select></label>
+          <button id="driveRestore" class="secondary" disabled>Phục hồi từ Drive</button>
+          <button id="driveDisconnect" class="secondary" disabled>Ngắt kết nối</button>
+          <p id="driveStatus" role="status"></p>
+        </section>
+        <section>
+          <details>
+            <summary>Nhật ký hủy hóa đơn</summary>
+            <div id="voidedList">
+            </div>
+          </details>
+        </section>
+      </div>
+      <dialog id="editor">
+        <form id="officeForm">
+          <h2 id="editorTitle">Thêm văn phòng</h2>
+          <label>Mã văn phòng<input name="code" required maxlength="30"></label>
+          <label>Tên văn phòng<input name="name" required maxlength="120"></label>
+          <div class="fields">
+            <label>Chỉ số điện ban đầu (kWh)<input name="initialElectric" type="number" min="0" step="any" required></label>
+            <label>Chỉ số nước ban đầu (m³)<input name="initialWater" type="number" min="0" step="any" required></label>
+            <label>Đơn giá điện (đ/kWh)<input name="electricPrice" type="number" min="0" step="any" required></label>
+            <label>Đơn giá nước (đ/m³)<input name="waterPrice" type="number" min="0" step="any" required></label>
+          </div>
+          <label>Phụ phí điện (%)<input name="electricSurcharge" type="number" min="0" step="any" required value="0"></label>
+          <label class="check"><input name="priceForAll" type="checkbox"> Áp dụng giá này cho tất cả văn phòng</label>
+          <label id="priceMonthLabel" hidden>Nếu đổi giá, áp dụng từ tháng<input name="priceMonth" type="month"></label>
+          <label>Tiền thuê hàng tháng (đ, không bắt buộc)<input name="rent" type="number" min="0" step="1"></label>
+          <label>Trạng thái cho thuê<select name="rentalStatus"><option value="UNKNOWN">Chưa xác định</option><option value="RENTED">Đang cho thuê</option><option value="VACANT">Đang trống</option></select></label>
+          <label>Tháng hiệu lực<input name="rentalMonth" type="month"></label>
+          <label class="check"><input name="newTenant" type="checkbox"> Khách thuê mới</label>
+          <p id="error" role="alert"></p>
+          <button type="submit">Lưu văn phòng</button>
+          <button type="button" id="cancel" class="secondary">Hủy</button>
+        </form>
+      </dialog>
+    </main>
+    <footer>
+      <span>Huyền Hùng · V<span id="appVersion"></span></span>
+    </footer>
+    <script async src="https://accounts.google.com/gsi/client"></script>
+    <script type="module" src="js/app.js"></script>
+  </body>
+</html>

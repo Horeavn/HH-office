@@ -1,53 +1,61 @@
-import {ConsumptionManager} from './ConsumptionManager.js';
-import {AutoBackupManager} from './AutoBackupManager.js';
-import {DriveManager} from './DriveManager.js';
-import {BackupManager} from './BackupManager.js';
-import {PdfManager} from './PdfManager.js';
-import {PaymentManager} from './PaymentManager.js';
-import {ReportManager} from './ReportManager.js';
-import {BillingManager} from './BillingManager.js';
-import {DatabaseManager} from './DatabaseManager.js';
-import {OfficeManager} from './OfficeManager.js';
+import { APP_VERSION } from './core/version.js';
+import { DatabaseManager } from './core/DatabaseManager.js';
+import { toDateKey, formatDate } from './core/utils.js';
+import { BillingManager } from './domain/BillingManager.js';
+import { OfficeManager } from './domain/OfficeManager.js';
+import { PaymentManager } from './domain/PaymentManager.js';
+import { ReportManager } from './domain/ReportManager.js';
+import { BackupManager } from './backup/BackupManager.js';
+import { DriveManager } from './backup/DriveManager.js';
+import { SyncManager } from './backup/SyncManager.js';
+import { CatalogPage } from './ui/CatalogPage.js';
+import { ReadingPage } from './ui/ReadingPage.js';
+import { ReportPage } from './ui/ReportPage.js';
+import { SettingsPage } from './ui/SettingsPage.js';
+import { SyncBanner } from './ui/SyncBanner.js';
+import { $ } from './ui/dom.js';
+
+/** Khởi tạo các thành phần và điều hướng giữa các trang. */
 class App {
-  constructor(){this.database=new DatabaseManager();this.manager=new OfficeManager(this.database);this.billing=new BillingManager(this.database);this.report=new ReportManager(this.database);this.payment=new PaymentManager(this.database);this.pdf=new PdfManager();this.backup=new BackupManager(this.database);this.drive=new DriveManager();this.auto=new AutoBackupManager(this.database,this.backup,this.drive,()=>this.driveInfo(),m=>this.$('autoStatus').textContent=m);this.editId=null;this.offices=[];}
-  $(id){return document.getElementById(id);}
-  async refresh(){this.offices=await this.manager.list();this.render();this.fillOffices();}
-  render(){const q=this.$('search').value.toLocaleLowerCase('vi');const list=this.$('offices');list.replaceChildren();for(const o of this.offices.filter(o=>(o.code+' '+o.name).toLocaleLowerCase('vi').includes(q))){const b=document.createElement('button');b.className='office';const title=document.createElement('strong');title.textContent=o.code+' · '+o.name;const detail=document.createElement('small');detail.textContent=`Điện ${o.electricPrice.toLocaleString('vi-VN')} đ + ${o.electricSurcharge}% · Nước ${o.waterPrice.toLocaleString('vi-VN')} đ`;const state=document.createElement("small");state.textContent=({RENTED:"Đang cho thuê",VACANT:"Đang trống",UNKNOWN:"Chưa xác định"})[ConsumptionManager.status(o,this.$("billMonth").value).status];b.append(title,detail,state);b.onclick=()=>this.edit(o);list.append(b);}if(!list.children.length)list.textContent='Không có văn phòng.';}
-  edit(o=null){this.editId=o?.id||null;const f=this.$('officeForm');f.reset();this.$('error').textContent='';this.$('editorTitle').textContent=o?'Sửa văn phòng':'Thêm văn phòng';if(o)for(const field of f.elements)if(field.name&&o[field.name]!==undefined)field.value=o[field.name];const last=o?.rentalHistory?.at(-1);f.elements.rentalStatus.value=last?.status||"UNKNOWN";f.elements.rentalMonth.value=last?.month||this.$("billMonth").value;this.$('editor').showModal();}
-  fillOffices(){const select=this.$('billOffice'),old=select.value;select.replaceChildren(new Option('Chọn văn phòng',''));for(const o of this.offices)select.add(new Option(o.code+' · '+o.name,o.id));select.value=old;}
-  money(n){return n.toLocaleString('vi-VN')+' ₫';}
-  async loadReading(){const token=this.readToken=(this.readToken||0)+1;this.context=null;this.$('readingFields').hidden=true;this.$('billStatus').classList.remove('warning-text');this.$('billStatus').textContent='';const id=this.$('billOffice').value,month=this.$('billMonth').value;if(!id||!month)return;try{const c=await this.billing.context(id,month);if(token!==this.readToken)return;this.context=c;this.$("rentalInfo").textContent=({RENTED:"Đang cho thuê",VACANT:"Đang trống",UNKNOWN:"Chưa xác định trạng thái thuê"})[c.existing?.rentalStatus||c.rentalStatus]||"Chưa xác định";this.$("meterOptions").hidden=false;this.$("alertReason").value=c.existing?.reason||"";this.$("alertReason").readOnly=!!c.existing;for(const k of ["Electric","Water"]){const m=c.existing?.meters?.[k.toLowerCase()];this.$("replace"+k).checked=!!m;this.$("replace"+k).disabled=!!c.existing;this.$("meter"+k).hidden=!m;for(const prefix of ["end","start"]){this.$(prefix+k).value=m?.[prefix]??"";this.$(prefix+k).readOnly=!!c.existing;}}this.$('readingFields').hidden=false;for(const k of ['oldElectric','oldWater'])this.$(k).value=c[k];for(const k of ['newElectric','newWater']){this.$(k).value=c.existing?.[k]??'';this.$(k).readOnly=!!c.existing;}this.$("billRent").value=c.rent||"";this.$("billRent").readOnly=!!c.existing;this.$('saveBill').hidden=!!c.existing;this.$('electricInfo').textContent=`${this.money(c.electricPrice)}/kWh + ${c.electricSurcharge}% phụ phí`;this.$('waterInfo').textContent=`${this.money(c.waterPrice)}/m³`;this.preview();if(c.existing)this.$('billStatus').textContent='Kỳ này đã lưu hóa đơn.';}catch(e){if(token===this.readToken)this.$('billStatus').textContent=e.message;}}
-  meters(){const m={};for(const k of ["Electric","Water"])if(this.$("replace"+k).checked)m[k.toLowerCase()]={end:this.$("end"+k).value,start:this.$("start"+k).value};return m;}
-  preview(){this.$("reasonLabel").hidden=true;const box=this.$('billPreview');box.replaceChildren();box.classList.remove("warning-text");if(!this.context)return;try{const b=this.context.existing||this.billing.calculate(this.context,this.$('newElectric').value,this.$('newWater').value,this.$('billRent').value,this.meters());this.$("reasonLabel").hidden=!(b.alerts||[]).length;for(const a of b.alerts||[]){const p=document.createElement("p");p.className="warning-text";p.textContent=a.text;box.append(p);}for(const [label,value] of [['Điện ('+Number(b.electricUsed.toFixed(6))+' kWh)',b.electricBase],['Phụ phí điện',b.surcharge],['Nước ('+Number(b.waterUsed.toFixed(6))+' m³)',b.waterTotal],['Tiền thuê',b.rent??0],['Tổng thanh toán',b.total]]){const p=document.createElement('p');p.textContent=label+': '+this.money(value);box.append(p);}}catch(e){box.classList.add("warning-text");box.textContent=e.message;}}
-  setupReading(){const d=new Date();this.$('billMonth').value=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;for(const id of ['billMonth','billOffice'])this.$(id).onchange=()=>this.loadReading();for(const id of ['newElectric','newWater','billRent'])this.$(id).oninput=()=>this.preview();for(const k of ["Electric","Water"]){this.$("replace"+k).onchange=()=>{this.$("meter"+k).hidden=!this.$("replace"+k).checked;this.preview();};for(const prefix of ["end","start"])this.$(prefix+k).oninput=()=>this.preview();}this.$('readingForm').onsubmit=async e=>{e.preventDefault();const b=this.$('saveBill');b.disabled=true;try{await this.billing.save(this.$('billOffice').value,this.$('billMonth').value,this.$('newElectric').value,this.$('newWater').value,this.$('billRent').value,this.meters(),this.$("alertReason").value);await this.loadReading();this.$('billStatus').textContent='Đã lưu hóa đơn.';}catch(e){this.$('billStatus').classList.add('warning-text');this.$('billStatus').textContent=e.message;}finally{b.disabled=false;}};}
-  showPage(id){document.querySelectorAll(".page").forEach(p=>p.hidden=p.id!==id);window.scrollTo(0,0);if(id==='reading')this.loadReading();if(id==='summary')this.loadReport();if(id==='settings'){this.backupInfo();this.driveInfo();}}
-  paymentControls(parent,b){
-    const wrap=document.createElement('div');const button=document.createElement('button');button.type='button';button.textContent=b.paid?'Hủy xác nhận thanh toán':'Xác nhận thanh toán';
-    const date=document.createElement('input');date.type='date';date.max=this.payment.today();date.value=this.payment.today();date.setAttribute('aria-label','Ngày thanh toán');
-    if(!b.paid){const label=document.createElement('label');label.textContent='Ngày thanh toán';label.append(date);wrap.append(label);}else{const p=document.createElement('p');p.textContent='Ngày thanh toán: '+(b.paidDate||'Chưa ghi nhận');wrap.append(p);button.className='secondary';}
-    button.onclick=async()=>{if(b.paid&&!confirm('Hủy xác nhận thanh toán hóa đơn '+b.month+'?'))return;button.disabled=true;try{await this.payment.setPaid(b.officeId,b.month,!b.paid,date.value);await this.loadReport();}catch(e){this.$('reportStatus').textContent=e.message;}finally{button.disabled=false;}};wrap.append(button);parent.append(wrap);
+  constructor() {
+    const database = new DatabaseManager();
+    const offices = new OfficeManager(database);
+    const billing = new BillingManager(database);
+    const backup = new BackupManager(database);
+    const drive = new DriveManager();
+    this.sync = new SyncManager({ database, backup, drive });
+    this.banner = new SyncBanner(this.sync);
+    this.pages = {
+      catalog: new CatalogPage({ offices, sync: this.sync, onChange: () => this.pages.catalog.show() }),
+      reading: new ReadingPage({ offices, billing, sync: this.sync }),
+      summary: new ReportPage({ report: new ReportManager(database), payment: new PaymentManager(database), sync: this.sync }),
+      settings: new SettingsPage({ database, backup, drive, sync: this.sync, billing, onRestored: () => this.pages.catalog.show() }),
+    };
   }
-  async loadReport(){
-    const token=this.reportToken=(this.reportToken||0)+1;this.$('reportContent').hidden=true;this.$('reportStatus').textContent='';
-    try{const r=await this.report.monthly(this.$('summaryMonth').value);if(token!==this.reportToken)return;
-      for(const key of ['total','paid','unpaid','electric','water','rent','prior','debt'])this.$('report'+key[0].toUpperCase()+key.slice(1)).textContent=this.money(r[key]);
-      const list=this.$('reportRows');list.replaceChildren();
-      const line=(parent,text,warning=false)=>{const p=document.createElement('p');p.textContent=text;if(warning)p.className='warning-text';parent.append(p);};
-      for(const {office,bill,debts} of r.rows){const box=document.createElement('details');box.className='reportoffice';const title=document.createElement('summary');title.textContent=office.code+' · '+office.name+' | '+(bill?this.money(bill.total):'Chưa nhập');box.append(title);
-        if(bill){for(const a of bill.alerts||[])line(box,"⚠ "+a.text,true);if(bill.reason)line(box,"Lý do: "+bill.reason);for(const [k,m] of Object.entries(bill.meters||{}))line(box,`Thay đồng hồ ${k==="electric"?"điện":"nước"}: cuối cũ ${m.end}, đầu mới ${m.start}`);line(box,"Tiền thuê: "+this.money(bill.rent??0));line(box,bill.paid?'Đã thanh toán':'Chưa thanh toán');line(box,`Điện: ${bill.oldElectric} → ${bill.newElectric} kWh | ${this.money(bill.electricTotal)}`);line(box,`Phụ phí điện: ${this.money(bill.surcharge)}`);line(box,`Nước: ${bill.oldWater} → ${bill.newWater} m³ | ${this.money(bill.waterTotal)}`);this.paymentControls(box,bill);const pdf=document.createElement("button");pdf.type="button";pdf.textContent="Xuất PDF";pdf.onclick=()=>{try{this.pdf.print(office,bill,debts);}catch(e){this.$("reportStatus").textContent=e.message;}};box.append(pdf);}
-        line(box,'Còn nợ đến kỳ: '+this.money(debts.reduce((n,b)=>n+b.total,0)));for(const b of debts){line(box,b.month+' : '+this.money(b.total));if(b.month!==bill?.month)this.paymentControls(box,b);}list.append(box);}
-      if(!r.rows.length)list.textContent='Chưa có văn phòng.';this.$('reportContent').hidden=false;
-    }catch(e){if(token===this.reportToken)this.$('reportStatus').textContent=e.message;}
+
+  start() {
+    $('appVersion').textContent = APP_VERSION;
+    document.querySelectorAll('[data-page]').forEach(button => { button.onclick = () => this.show(button.dataset.page); });
+    this.#updateCalendar();
+    setInterval(() => this.#updateCalendar(), 30000);
+    this.sync.start();
+    void navigator.storage?.persist?.().catch(() => {});
+    navigator.serviceWorker?.register('./service-worker.js', { updateViaCache: 'none' })
+      .then(registration => registration.update()).catch(console.warn);
   }
-  async backupInfo(){try{const v=(await this.database.all('settings')).find(v=>v.key==='lastBackupExport');this.$('backupLast').textContent=v?'Lần xuất sao lưu gần nhất: '+new Date(v.value).toLocaleString('vi-VN'):'Chưa ghi nhận lần xuất sao lưu.';}catch(e){this.$('backupStatus').textContent=e.message;}}
-  setupBackup(){const exp=this.$('backupExport'),res=this.$('backupRestore'),file=this.$('backupFile'),status=this.$('backupStatus');const run=async fn=>{exp.disabled=res.disabled=file.disabled=true;status.textContent='';try{await fn();}catch(e){status.textContent=e.message;}finally{exp.disabled=res.disabled=file.disabled=false;}};
-    exp.onclick=()=>run(async()=>{const b=await this.backup.snapshot();this.backup.download(b);await this.database.put('settings',{key:'lastBackupExport',value:b.createdAt});await this.backupInfo();status.textContent='Đã yêu cầu tải file sao lưu. Hãy kiểm tra thư mục tải xuống.';});
-    res.onclick=()=>run(async()=>{if(!file.files.length)throw Error('Chọn file sao lưu JSON.');let b;try{b=JSON.parse(await file.files[0].text());}catch(e){throw Error('Không đọc được file JSON.');}this.backup.validate(b);if(!confirm('File có '+b.data.offices.length+' văn phòng và '+b.data.bills.length+' hóa đơn. Phục hồi sẽ thay thế toàn bộ dữ liệu hiện tại. Anh đã sao lưu dữ liệu hiện tại chưa và có muốn tiếp tục không?'))return;await this.restoreBackup(b);this.context=null;this.readToken=(this.readToken||0)+1;this.reportToken=(this.reportToken||0)+1;await this.refresh();await this.backupInfo();file.value='';status.textContent='Phục hồi dữ liệu thành công.';});
+
+  show(id) {
+    document.querySelectorAll('.page').forEach(page => { page.hidden = page.id !== id; });
+    window.scrollTo(0, 0);
+    void this.pages[id]?.show();
   }
-  async restoreBackup(b){const previous=await this.database.all('settings');for(const key of ['lastBackupExport','lastDriveBackup']){const candidates=[...previous,...b.data.settings].filter(v=>v.key===key&&Number.isFinite(Date.parse(v.value))).sort((a,b)=>Date.parse(b.value)-Date.parse(a.value));if(candidates.length){b.data.settings=b.data.settings.filter(v=>v.key!==key);b.data.settings.push(candidates[0]);}}await this.backup.restore(b);this.auto.changed();}
-  async driveInfo(){const v=(await this.database.all('settings')).find(v=>v.key==='lastDriveBackup');this.$('driveLast').textContent=v?'Sao lưu Drive gần nhất: '+new Date(v.value).toLocaleString('vi-VN'):'Chưa ghi nhận sao lưu Drive.';}
-  setupDrive(){const $=id=>this.$(id),status=$('driveStatus'),files=$('driveFiles');let busy=false;const sync=()=>{const c=this.drive.connected;for(const id of ['driveUpload','driveList','driveFiles','driveDisconnect'])$(id).disabled=busy||!c;$('driveRestore').disabled=busy||!c||!files.value;$('driveConnect').disabled=busy||c||!!this.drive.connecting;$('driveDisconnect').disabled=busy||(!c&&!this.drive.remembered);$('driveConnect').textContent=c?'Đã kết nối Google Drive':(this.drive.remembered?'Kết nối lại Google Drive':'Kết nối Google Drive');$('driveConnection').textContent=c?'Đang kết nối Google Drive.':(this.drive.remembered?'Phiên Google cần kết nối lại. Dữ liệu vẫn lưu trên thiết bị.':'Chưa kết nối Google Drive.');};const run=async fn=>{if(busy||this.auto.busy)return;busy=true;this.auto.paused=true;sync();status.textContent='';try{await fn();}catch(e){status.textContent=e.message;}finally{busy=false;this.auto.paused=false;sync();this.auto.schedule();}};const list=async()=>{files.replaceChildren(new Option('Chọn bản sao lưu',''));for(const f of await this.drive.list())files.add(new Option(f.name,f.id));};$('driveConnect').onclick=()=>run(async()=>{files.replaceChildren();await this.drive.connect();this.auto.schedule();status.textContent='Đã kết nối Google Drive.';await list();});$('driveUpload').onclick=()=>run(async()=>{const b=await this.backup.snapshot();await this.drive.upload(b);await this.database.put('settings',{key:'lastDriveBackup',value:b.createdAt});await this.driveInfo();status.textContent='Đã sao lưu lên Google Drive.';await list();});$('driveList').onclick=()=>run(list);files.onchange=sync;$('driveDisconnect').onclick=()=>run(async()=>{this.drive.disconnect();files.replaceChildren();status.textContent='Đã ngắt kết nối.';});$('driveRestore').onclick=()=>run(async()=>{const b=this.backup.validate(await this.drive.read(files.value));if(!confirm('Phục hồi '+b.data.offices.length+' văn phòng, '+b.data.bills.length+' hóa đơn sẽ thay thế toàn bộ dữ liệu hiện tại. Tiếp tục?'))return;await this.restoreBackup(b);this.context=null;this.readToken=(this.readToken||0)+1;this.reportToken=(this.reportToken||0)+1;await this.refresh();await this.backupInfo();await this.driveInfo();status.textContent='Phục hồi dữ liệu thành công.';});this.drive.onChange=sync;this.drive.restoreSession();const reconnect=async()=>{if(await this.drive.reconnect())this.auto.schedule();sync();};const boot=setInterval(()=>{if(window.google?.accounts?.oauth2){clearInterval(boot);void reconnect();}},500);setTimeout(()=>clearInterval(boot),15000);window.addEventListener("online",reconnect);setInterval(()=>{sync();void reconnect();},15000);document.addEventListener('visibilitychange',sync);sync();}
-  updateCalendar(){const d=new Date();const weekday=new Intl.DateTimeFormat('vi-VN',{weekday:'long'}).format(d);this.$('calendarWeekday').textContent=weekday.charAt(0).toLocaleUpperCase('vi-VN')+weekday.slice(1);this.$('month').textContent=`${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}/${d.getFullYear()}`;}
-  async start(){this.setupBackup();this.setupDrive();this.setupReading();const d=new Date();this.updateCalendar();setInterval(()=>this.updateCalendar(),30000);document.addEventListener('visibilitychange',()=>this.updateCalendar());this.$('summaryMonth').value=this.$('billMonth').value;this.$('summaryMonth').onchange=()=>this.loadReport();document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>this.showPage(b.dataset.page));document.querySelectorAll('.back').forEach(b=>b.onclick=()=>this.showPage('home'));this.$('settingsButton').onclick=()=>this.showPage('settings');this.$('add').onclick=()=>this.edit();this.$('cancel').onclick=()=>this.$('editor').close();this.$('search').oninput=()=>this.render();this.$('officeForm').onsubmit=async e=>{e.preventDefault();const button=e.target.querySelector('[type=submit]');button.disabled=true;try{await this.manager.save(Object.fromEntries(new FormData(e.target)),this.editId);this.$('editor').close();await this.refresh();this.$('status').textContent='Đã lưu văn phòng.';}catch(err){this.$('error').textContent=err.message;this.$('status').textContent=err.message;}finally{button.disabled=false;}};try{await this.refresh();this.auto.start();}catch(err){this.$('status').textContent=err.message;}if('serviceWorker'in navigator)navigator.serviceWorker.register('./service-worker.js',{updateViaCache:'none'}).then(r=>r.update()).catch(console.warn);}
+
+  #updateCalendar() {
+    const now = new Date();
+    const weekday = new Intl.DateTimeFormat('vi-VN', { weekday: 'long' }).format(now);
+    $('calendarWeekday').textContent = weekday.charAt(0).toLocaleUpperCase('vi-VN') + weekday.slice(1);
+    $('month').textContent = formatDate(toDateKey(now));
+  }
 }
+
 new App().start();
