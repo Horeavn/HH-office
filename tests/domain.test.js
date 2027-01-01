@@ -244,7 +244,47 @@ test('Kiểm toán V1.3.0 M-1: nơi không dùng điện không chặn đổi gi
   const b = await offices.save({ ...FORM, code: 'B', usesElectric: undefined });
   for (const [month, water] of [['2026-01', 15], ['2026-02', 20]]) await billing.save(b.id, month, reading('', water));
   await offices.save({ ...FORM, code: 'A', usesWater: undefined, electricPrice: '3500', priceForAll: 'on', priceMonth: '2026-02' }, a.id);
-  equal((await database.all('tariffs')).map(item => item.officeId), [a.id]);
+  equal((await billing.context(a.id, '2026-02')).electricPrice, 3500);
+  const saved = (await database.all('tariffs')).find(item => item.officeId === b.id);
+  equal([saved.effectiveMonth, saved.electricPrice, saved.waterPrice], ['2026-03', 3500, 10000], 'B nhận giá từ kỳ kế tiếp');
+});
+
+test('N-3: nơi tạm tắt điện vẫn nhận giá mới và dùng đúng khi bật lại', async () => {
+  const { offices, billing } = setup();
+  const a = await offices.save({ ...FORM, code: 'A' });
+  const b = await offices.save({ ...FORM, code: 'B' });
+  await billing.save(b.id, '2026-01', reading(150, 15));
+  await offices.save({ ...FORM, code: 'B', usesElectric: undefined }, b.id);
+  await billing.save(b.id, '2026-02', reading('', 20));
+  await offices.save({ ...FORM, code: 'A', electricPrice: '3500', priceForAll: 'on', priceMonth: '2026-03' }, a.id);
+  await offices.save({ ...FORM, code: 'B', electricPrice: '3500' }, b.id);
+  equal((await billing.save(b.id, '2026-03', reading(200, 25))).electricBase, 175000);
+});
+
+test('N-4: tắt rồi bật lại loại chưa lập hóa đơn giữ nguyên lịch giá', async () => {
+  const { offices, billing } = setup();
+  const office = await offices.save({ ...FORM, code: 'A' });
+  const save = more => offices.save({ ...FORM, code: 'A', waterPrice: '12000', ...more }, office.id);
+  await save({ priceForAll: 'on', priceMonth: '2026-06' });
+  await save({ usesWater: undefined });
+  await save({});
+  const water = async month => (await billing.context(office.id, month)).waterPrice;
+  equal([await water('2026-01'), await water('2026-06')], [10000, 12000]);
+  await save({ usesWater: undefined });
+  await save({ waterPrice: '11000' });
+  equal([await water('2026-01'), await water('2026-06')], [11000, 11000], 'nhập giá khác thì dùng giá đó');
+});
+
+test('N-3, N-4: nơi chưa từng dùng nhận giá chung rồi mới bật thì không có kỳ giá 0', async () => {
+  const { offices, billing } = setup();
+  const a = await offices.save({ ...FORM, code: 'A' });
+  const off = { ...FORM, code: 'B', usesElectric: undefined, electricPrice: '0', electricSurcharge: '0', initialElectric: '0' };
+  const b = await offices.save(off);
+  await billing.save(b.id, '2026-01', reading('', 15));
+  await offices.save({ ...FORM, code: 'A', electricPrice: '3500', priceForAll: 'on', priceMonth: '2026-04' }, a.id);
+  await offices.save({ ...FORM, code: 'B', electricPrice: '3500' }, b.id);
+  const bill = await billing.save(b.id, '2026-02', reading(150, 20));
+  equal([bill.electricPrice, bill.electricSurcharge, bill.electricTotal], [3500, 10, 192500]);
 });
 
 test('Áp dụng giá cho tất cả từ nơi chỉ dùng điện không làm đổi giá nước nơi khác', async () => {

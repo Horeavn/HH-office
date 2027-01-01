@@ -1,5 +1,5 @@
 /** Khi phát hành: đổi VERSION cùng lúc với APP_VERSION trong js/core/version.js. */
-const VERSION = '1.3.0';
+const VERSION = '1.3.1';
 const PREFIX = 'h-office-shell-';
 const CACHE = `${PREFIX}${VERSION}`;
 const NETWORK_TIMEOUT = 5000;

@@ -41,7 +41,9 @@ export class CatalogPage {
   #card(item) {
     const { office, tariffs } = item;
     const month = toMonthKey();
-    const upcoming = tariffs.filter(tariff => tariff.effectiveMonth > month);
+    // Mốc chỉ đổi giá của loại không dùng thì không cần hiện.
+    const upcoming = tariffs.filter((tariff, index) => tariff.effectiveMonth > month
+      && !TariffManager.same(tariff, tariffs[index - 1] || office, TariffManager.fieldsFor(office)));
     return el('button', { type: 'button', className: 'office', onclick: () => this.openEditor(item) },
       el('strong', { textContent: `${office.code} · ${office.name}` }),
       el('small', { textContent: priceText(office, TariffManager.at(office, tariffs, month)) }),
@@ -115,15 +117,25 @@ export class CatalogPage {
     if ($('sameTenantLabel').hidden) sameTenant.checked = false;
   }
 
-  /** Hỏi lại khi giá mới sẽ thay các mốc giá đã đặt trước đó. */
-  #confirmPrices({ priceMonth, priceForAll }) {
-    if (!priceMonth) return true;
-    const fields = TariffManager.fieldsFor(Object.fromEntries(UTILITIES.map(({ name }) => [`uses${name}`, this.form.elements[`uses${name}`].checked])));
-    const targets = (priceForAll ? this.items : [this.editing].filter(Boolean))
-      .filter(({ office }) => TariffManager.applicable(office, fields).length);
-    const replaced = targets.flatMap(({ office, tariffs }) => TariffManager.from(tariffs, office.id, priceMonth)
-      .map(tariff => `${office.code}: từ ${formatMonth(tariff.effectiveMonth)}, ${priceText(office, tariff)}`));
-    return !replaced.length || confirm(`Giá mới áp dụng từ ${formatMonth(priceMonth)} sẽ thay đổi các mốc giá đã đặt:\n${replaced.join('\n')}\n\nTiếp tục?`);
+  /** Hỏi lại khi giá vừa nhập sẽ thay các mốc giá đã đặt, kể cả ở nơi đang không dùng loại đó. */
+  #confirmPrices(data) {
+    const usage = Object.fromEntries(UTILITIES.map(({ name }) => [`uses${name}`, data[`uses${name}`] === 'on']));
+    const prices = Object.fromEntries(PRICE_FIELDS.map(field => [field, Number(data[field])]));
+    const replaced = new Map();
+    const collect = ({ office }, tariffs, fields) => tariffs.filter(tariff => !TariffManager.same(tariff, prices, fields))
+      .forEach(tariff => replaced.set(tariff, `${office.code}: từ ${formatMonth(tariff.effectiveMonth)}, ${priceText(usage, tariff)}`));
+
+    if (data.priceMonth) {
+      for (const item of data.priceForAll ? this.items : [this.editing].filter(Boolean)) {
+        collect(item, TariffManager.from(item.tariffs, item.office.id, data.priceMonth), TariffManager.fieldsFor(usage));
+      }
+    }
+    for (const utility of UTILITIES.filter(item => uses(usage, item) && this.#isStarting(item))) {
+      // Loại vừa bật: nhập giá khác giá đang lưu thì giá đó thay toàn bộ lịch giá.
+      const { office, tariffs } = this.editing;
+      if (!TariffManager.same(prices, TariffManager.latest(office, tariffs), utility.prices)) collect(this.editing, tariffs, utility.prices);
+    }
+    return !replaced.size || confirm(`Giá vừa nhập sẽ thay đổi các mốc giá đã đặt:\n${[...replaced.values()].join('\n')}\n\nTiếp tục?`);
   }
 
   async #save() {

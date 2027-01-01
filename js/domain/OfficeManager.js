@@ -61,13 +61,13 @@ export class OfficeManager {
         ownBills.map(bill => bill.month));
       const office = { ...old, id: old?.id || crypto.randomUUID(), code, name, ...initial, ...usage, rent, rentalHistory };
 
-      // Loại vừa bật và chưa từng lập hóa đơn: giá nhập vào là giá gốc, để không kỳ nào bị tính giá 0.
       const started = UTILITIES.filter(utility => old && !uses(old, utility) && uses(office, utility)
         && !OfficeManager.#billed(ownBills).includes(utility.name));
       if (started.length) {
-        const startPrices = Object.fromEntries(started.flatMap(utility => utility.prices).map(field => [field, prices[field]]));
-        Object.assign(office, startPrices);
-        tariffs = tariffs.map(tariff => tariff.officeId === office.id ? { ...tariff, ...startPrices } : tariff);
+        const latest = TariffManager.latest(old, tariffs);
+        const withStartPrices = source => started.reduce((result, utility) => TariffManager.start(result, utility, prices, latest), source);
+        Object.assign(office, withStartPrices(office));
+        tariffs = tariffs.map(tariff => tariff.officeId === office.id ? withStartPrices(tariff) : tariff);
         for (const tariff of TariffManager.forOffice(tariffs, office.id)) await tx.put('tariffs', tariff);
       }
 
@@ -81,9 +81,8 @@ export class OfficeManager {
       const targets = applyAll ? [...offices.filter(item => item.id !== office.id), office]
         : old && data.priceMonth && (ownBills.length || ownTariffs.length) ? [office] : [];
       for (const target of targets) {
-        const fields = TariffManager.applicable(target, priceFields);
-        if (!fields.length) continue;
-        const { remove, add } = TariffManager.plan(target, tariffs, bills, prices, data.priceMonth, fields);
+        const month = TariffManager.startMonth(target, bills, data.priceMonth, priceFields);
+        const { remove, add } = TariffManager.plan(target, tariffs, bills, prices, month, priceFields);
         for (const tariff of remove) await tx.remove('tariffs', [tariff.officeId, tariff.effectiveMonth]);
         for (const tariff of add) await tx.put('tariffs', tariff);
       }

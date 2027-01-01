@@ -25,6 +25,10 @@
 > - N-3 (MEDIUM): văn phòng đang tạm tắt điện hoặc nước không nhận giá mới khi "áp dụng cho tất cả". Khi bật lại phải kiểm tra và nhập lại giá.
 > - N-4 (LOW): tắt rồi bật lại loại chưa từng lập hóa đơn thì giá mới nhất thay cả giá các tháng trước mốc đã đặt.
 
+> **V1.3.1 (01/01/2027):** đã sửa N-3 và N-4. Kiểm toán độc lập: PASS WITH NOTES; hai điểm về hộp xác nhận thay lịch giá đã sửa tiếp, kiểm toán lại đạt. Kiểm thử 54/54 đạt. Còn hai giới hạn mức LOW, chấp nhận:
+> - Hủy rồi lập lại một kỳ cũ sau khi bật thêm điện hoặc nước có thể dùng giá trước đó; giá hiện ngay trên form nhập chỉ số.
+> - Giá 0 đặt cố ý cho loại chưa từng lập hóa đơn sẽ được thay bằng giá đang lưu khi tắt rồi bật lại.
+
 ## 1. Tóm tắt
 
 | Mã | Mức | Vấn đề | Bằng chứng | Trạng thái |

@@ -1,6 +1,9 @@
 import { equal, ok, test, until, wait } from './harness.js';
+import { FORM } from './fixtures.js';
+import { DatabaseManager } from '../js/core/DatabaseManager.js';
 import { APP_VERSION } from '../js/core/version.js';
 import { addMonths, toMonthKey } from '../js/core/utils.js';
+import { OfficeManager } from '../js/domain/OfficeManager.js';
 
 const frame = document.createElement('iframe');
 frame.style = 'width:400px;height:800px;border:0';
@@ -198,6 +201,48 @@ test('Giao diện: đổi giá tự gợi ý tháng; mở form không đổi gì
   equal(elements.priceMonth.value, addMonths(month, 1));
   $('officeForm').requestSubmit();
   await until(() => /3\.500/.test(text('offices')), 'giá mới trong danh mục');
+});
+
+test('Giao diện: hỏi lại trước khi thay lịch giá, kể cả loại vừa bật hoặc đang tắt', async () => {
+  const offices = new OfficeManager(new DatabaseManager());
+  const [p101] = await offices.list();
+  await offices.save({ ...FORM, code: 'P103', usesElectric: undefined, rentalStatus: 'UNKNOWN' });
+  const { rentalHistory } = p101;
+  const far = addMonths(toMonthKey(), 4);
+  await offices.save({ ...FORM, ...p101, usesElectric: 'on', usesWater: 'on', rentalStatus: rentalHistory[0].status, rentalMonth: rentalHistory[0].month,
+    electricPrice: 4000, priceForAll: 'on', priceMonth: far }, p101.id);
+  const asked = [];
+  let answer = false;
+  frame.contentWindow.confirm = message => { asked.push(message); return answer; };
+  const edit = async code => {
+    page('home'); page('catalog');
+    await wait(300);
+    [...$('offices').querySelectorAll('.office')].find(item => item.textContent.includes(code)).click();
+    return $('officeForm').elements;
+  };
+  let elements = await edit('P103');
+  elements.usesElectric.click();
+  elements.electricPrice.value = 3000; elements.electricPrice.oninput();
+  $('officeForm').requestSubmit();
+  await until(() => asked.length === 1, 'hộp xác nhận loại vừa bật');
+  ok(/P103.*4\.000/.test(asked[0]), asked[0]);
+  await wait(100);
+  equal((await offices.list()).find(item => item.code === 'P103').usesElectric, false, 'không đồng ý thì không lưu');
+  $('cancel').click();
+
+  elements = await edit('P101');
+  elements.electricPrice.value = 4500; elements.priceForAll.click();
+  elements.priceMonth.value = addMonths(far, -1);
+  answer = true;
+  $('officeForm').requestSubmit();
+  await until(() => asked.length === 2, 'hộp xác nhận đổi giá tất cả');
+  ok(/P103/.test(asked[1]), 'phải nêu cả nơi đang tắt điện');
+  await until(() => !$('editor').open, 'đã lưu');
+
+  await edit('P101');
+  $('officeForm').requestSubmit();
+  await until(() => !$('editor').open, 'lưu không đổi giá');
+  equal(asked.length, 2, 'không đổi giá thì không hỏi');
 });
 
 test('Không vi phạm CSP', () => equal(violations, []));

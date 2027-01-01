@@ -36,6 +36,26 @@ export class TariffManager {
     return next > current ? next : current;
   }
 
+  /**
+   * Giá của loại vừa bật mà chưa từng lập hóa đơn, áp vào giá gốc hoặc một mốc giá.
+   * Nhập giá khác giá đang lưu: dùng giá đó cho mọi kỳ. Giữ nguyên: giữ lịch giá, chỉ lấp chỗ còn giá 0.
+   */
+  static start(source, utility, prices, latest) {
+    const kept = this.same(prices, latest, utility.prices);
+    if (kept && source[utility.prices[0]] > 0) return source;
+    return { ...source, ...Object.fromEntries(utility.prices.map(field => [field, prices[field]])) };
+  }
+
+  /**
+   * Nơi đang không dùng các loại giá được đổi vẫn nhận giá để dùng khi bật lại.
+   * Nếu nơi đó đã lập hóa đơn qua tháng áp dụng thì ghi từ kỳ kế tiếp.
+   */
+  static startMonth(office, bills, month, fields) {
+    if (!isMonth(month) || this.applicable(office, fields).length) return month;
+    const last = bills.filter(bill => bill.officeId === office.id).map(bill => bill.month).sort().at(-1);
+    return last && last >= month ? addMonths(last, 1) : month;
+  }
+
   /** Các mốc giá bị ảnh hưởng khi đặt giá mới từ `month`. */
   static from(tariffs, officeId, month) {
     return this.forOffice(tariffs, officeId).filter(tariff => tariff.effectiveMonth >= month);
