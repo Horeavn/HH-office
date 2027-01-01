@@ -3,6 +3,7 @@ import { ConsumptionManager } from '../domain/ConsumptionManager.js';
 import { RENTAL_LABEL } from '../domain/RentalHistory.js';
 import { UTILITIES, usedUtilities, uses } from '../domain/utilities.js';
 import { $, announceSaved, el, runAction, setMessage } from './dom.js';
+import { bindMoney, readMoney, showMoney } from './money.js';
 
 const METERS = UTILITIES.map(utility => utility.name);
 
@@ -13,9 +14,10 @@ export class ReadingPage {
     this.loadId = 0;
     $('billMonth').value = toMonthKey();
     for (const id of ['billMonth', 'billOffice']) $(id).onchange = () => this.load();
-    for (const id of ['newElectric', 'newWater', 'billRent', 'endElectric', 'startElectric', 'endWater', 'startWater']) {
+    for (const id of ['newElectric', 'newWater', 'endElectric', 'startElectric', 'endWater', 'startWater']) {
       $(id).oninput = () => this.preview();
     }
+    bindMoney($('billRent'), () => this.preview());
     for (const meter of METERS) $(`replace${meter}`).onchange = () => { this.#toggleMeters(); this.preview(); };
     $('readingForm').onsubmit = event => { event.preventDefault(); void this.#save(); };
     $('voidBill').onclick = () => this.#void();
@@ -77,7 +79,8 @@ export class ReadingPage {
     const set = (id, value) => { $(id).value = value ?? ''; $(id).readOnly = locked; };
     set('newElectric', values.newElectric);
     set('newWater', values.newWater);
-    set('billRent', values.rent || '');
+    showMoney($('billRent'), values.rent || '');
+    $('billRent').readOnly = locked;
     set('alertReason', values.reason);
     for (const meter of METERS) {
       const change = values.meters?.[meter.toLowerCase()];
@@ -97,7 +100,7 @@ export class ReadingPage {
       if ($(`replace${meter}`).checked) meters[meter.toLowerCase()] = { end: $(`end${meter}`).value, start: $(`start${meter}`).value };
     }
     return {
-      electric: $('newElectric').value, water: $('newWater').value, rent: $('billRent').value, meters, reason: $('alertReason').value,
+      electric: $('newElectric').value, water: $('newWater').value, rent: readMoney($('billRent')), meters, reason: $('alertReason').value,
     };
   }
 

@@ -1,6 +1,7 @@
 import { isDateKey, isMonth } from '../core/utils.js';
 import { BillingManager, VOID_PREFIX } from '../domain/BillingManager.js';
 import { ConsumptionManager } from '../domain/ConsumptionManager.js';
+import { paidAmount } from '../domain/payments.js';
 import { RENTAL_STATUS } from '../domain/RentalHistory.js';
 import { PRICE_FIELDS } from '../domain/TariffManager.js';
 import { UTILITIES, uses } from '../domain/utilities.js';
@@ -30,6 +31,19 @@ function isRentalEntry(entry) {
   return isObject(entry) && isMonth(entry.month) && [RENTAL_STATUS.RENTED, RENTAL_STATUS.VACANT].includes(entry.status);
 }
 
+function isPayment(payment) {
+  return isObject(payment) && isText(payment.id) && Number.isSafeInteger(payment.amount) && payment.amount > 0
+    && isOptional(payment.date, isDateKey);
+}
+
+/** Tổng các lần trả không được vượt hóa đơn; file từ phiên bản cũ không có danh sách này. */
+function checkPayments(bill, label) {
+  const { payments } = bill;
+  if (payments === undefined) return;
+  check(Array.isArray(payments) && payments.every(isPayment) && isUnique(payments, payment => payment.id), label);
+  check(paidAmount(bill) <= bill.total, label);
+}
+
 function checkOffice(office) {
   const label = `văn phòng ${isText(office.code) ? office.code : '?'}`;
   check(isText(office.id) && isText(office.code) && isText(office.name), label);
@@ -42,6 +56,7 @@ function checkBill(bill) {
   const label = `hóa đơn ${isText(bill.month) ? bill.month : '?'}`;
   check(isMonth(bill.month) && BILL_NUMBERS.every(key => isAmount(bill[key])) && isRent(bill.rent), label);
   check(typeof bill.paid === 'boolean' && isOptional(bill.paidDate, isDateKey), `${label}, thanh toán`);
+  checkPayments(bill, `${label}, thanh toán`);
   check(['reason', 'officeCode', 'officeName', 'rentalStatus', 'rentalStart'].every(key => isOptional(bill[key], isString)), label);
   check(isOptional(bill.chargeable, isFlag), label);
   check(UTILITIES.every(utility => isOptional(bill[`uses${utility.name}`], isFlag)

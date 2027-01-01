@@ -48,7 +48,7 @@ test('Sao lưu rồi phục hồi giữ nguyên dữ liệu', async () => {
 test('Chấp nhận file sao lưu của V1.0 và V1.1.1', async () => {
   const { backup } = await sample();
   const snapshot = await backup.snapshot();
-  for (const bill of snapshot.data.bills) for (const key of ['chargeable', 'officeCode', 'officeName', 'paidDate']) delete bill[key];
+  for (const bill of snapshot.data.bills) for (const key of ['chargeable', 'officeCode', 'officeName', 'paidDate', 'payments']) delete bill[key];
   ok(backup.validate(snapshot), 'V1.1.1');
   const [bill] = snapshot.data.bills;
   Object.assign(bill, { newElectric: 150 });
@@ -77,13 +77,29 @@ test('M3: từ chối file hỏng và giữ dữ liệu cũ', async () => {
   equal(await database.all('bills'), original.data.bills);
 });
 
+test('Sao lưu các lần trả; từ chối số tiền không khớp', async () => {
+  const { backup, database, office, payment } = await sample();
+  await payment.pay(office.id, '2026-01', { amount: 1000, date: '2026-01-20' });
+  const snapshot = JSON.parse(JSON.stringify(await backup.snapshot()));
+  await backup.restore(snapshot);
+  equal((await database.all('bills'))[0].payments[0].amount, 1000);
+  for (const damage of [
+    bill => { bill.payments[0].amount = bill.total + 1; },
+    bill => { bill.payments[0].amount = -1; }, bill => { bill.payments = 'x'; },
+  ]) {
+    const copy = structuredClone(snapshot);
+    damage(copy.data.bills[0]);
+    await fails(() => backup.validate(copy), /thanh toán/);
+  }
+});
+
 test('Lưu dữ liệu là tự lên Drive, trong ngày chỉ một file', async () => {
   const { database, backup, office, payment } = await sample();
   const { drive, storage, server } = fakeDrive();
   const sync = new SyncManager({ database, backup, drive, storage, isOnline: () => server.online });
-  await payment.setPaid(office.id, '2026-01', true, '2026-01-20');
+  await payment.pay(office.id, '2026-01', { date: '2026-01-20' });
   ok(await sync.flush(), 'phải lưu được');
-  await payment.setPaid(office.id, '2026-01', false);
+  await payment.cancel(office.id, '2026-01', (await database.all('bills'))[0].payments[0].id);
   ok(await sync.flush(), 'phải lưu được lần hai');
   equal([server.files.size, sync.pending, sync.status().kind], [1, false, 'ok']);
   ok([...server.files.values()][0].includes('"paid":false'), 'file chứa thay đổi cuối cùng');
@@ -99,7 +115,7 @@ test('Mất mạng, lỗi Drive, hết phiên: dữ liệu chờ và tự lên s
   const { drive, storage, server } = fakeDrive();
   const sync = new SyncManager({ database, backup, drive, storage, isOnline: () => server.online });
   server.online = false;
-  await payment.setPaid(office.id, '2026-01', true, '2026-01-20');
+  await payment.pay(office.id, '2026-01', { date: '2026-01-20' });
   equal([await sync.flush(), sync.pending], [false, true]);
   server.online = true;
   server.status = 500;
@@ -107,7 +123,7 @@ test('Mất mạng, lỗi Drive, hết phiên: dữ liệu chờ và tự lên s
   server.status = 200;
   equal([await sync.flush(), sync.pending], [true, false]);
   server.status = 401;
-  await payment.setPaid(office.id, '2026-01', false);
+  await payment.cancel(office.id, '2026-01', (await database.all('bills'))[0].payments[0].id);
   await sync.flush();
   equal([sync.pending, drive.connected, sync.status().action], [true, false, 'Kết nối lại và lưu']);
 });

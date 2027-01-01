@@ -416,3 +416,8 @@ input[readonly] {
   width: auto;
   margin: 0;
 }
+
+.payments {
+  border-top: 1px solid #d5e0eb;
+  margin-top: 10px;
+}

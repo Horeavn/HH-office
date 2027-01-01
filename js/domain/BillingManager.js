@@ -1,6 +1,7 @@
 import { addMonths, isMonth, parseNonNegative, parseRent, toMonthKey } from '../core/utils.js';
 import { ConsumptionManager } from './ConsumptionManager.js';
 import { RENTAL_STATUS, RentalHistory } from './RentalHistory.js';
+import { paidAmount } from './payments.js';
 import { TariffManager } from './TariffManager.js';
 import { UTILITIES, uses } from './utilities.js';
 
@@ -57,7 +58,7 @@ export class BillingManager {
       electricSurcharge: source.electricSurcharge,
       history: bills.filter(bill => bill.month < month),
       existing,
-      canVoid: !!existing && bills.at(-1) === existing && !(existing.paid && existing.total > 0),
+      canVoid: !!existing && bills.at(-1) === existing && paidAmount(existing) === 0,
     };
   }
 
@@ -88,7 +89,7 @@ export class BillingManager {
     return {
       ...fields, meters: changes, newElectric, newWater, electricUsed, waterUsed, ...amounts,
       alerts: ConsumptionManager.alerts(context, { electricUsed, waterUsed }),
-      reason: String(reason).trim(), paid: false, paidDate: null, createdAt: new Date().toISOString(),
+      reason: String(reason).trim(), payments: [], paid: false, paidDate: null, createdAt: new Date().toISOString(),
     };
   }
 
@@ -121,7 +122,7 @@ export class BillingManager {
     return this.database.write([...STORES, 'settings'], async tx => {
       const { existing, canVoid, officeCode } = await this.#context(tx, officeId, month);
       if (!existing) throw Error('Không tìm thấy hóa đơn.');
-      if (!canVoid) throw Error('Chỉ hủy được hóa đơn mới nhất và chưa thanh toán.');
+      if (!canVoid) throw Error('Chỉ hủy được hóa đơn mới nhất và chưa thanh toán. Nếu đã ghi nhận tiền, hãy hủy lần trả trước.');
       const voidedAt = new Date().toISOString();
       await tx.add('settings', {
         key: `${VOID_PREFIX}${voidedAt}:${crypto.randomUUID()}`,

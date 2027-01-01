@@ -1,7 +1,9 @@
 import { isMonth } from '../core/utils.js';
+import { paidAmount, remainingAmount } from './payments.js';
 import { RentalHistory } from './RentalHistory.js';
 
-const sum = (items, key = 'total') => items.reduce((total, item) => total + (item[key] ?? 0), 0);
+const sumBy = (items, value) => items.reduce((total, item) => total + value(item), 0);
+const sum = (items, key) => sumBy(items, item => item[key] ?? 0);
 
 export class ReportManager {
   constructor(database) { this.database = database; }
@@ -12,7 +14,7 @@ export class ReportManager {
       async tx => [await tx.all('offices'), await tx.all('bills')]);
     offices.sort((a, b) => a.code.localeCompare(b.code, 'vi', { numeric: true }));
     const current = bills.filter(bill => bill.month === month);
-    const outstanding = bills.filter(bill => bill.month <= month && !bill.paid && bill.total > 0)
+    const outstanding = bills.filter(bill => bill.month <= month && remainingAmount(bill) > 0)
       .sort((a, b) => a.month.localeCompare(b.month));
 
     const rows = offices.map(office => {
@@ -28,15 +30,15 @@ export class ReportManager {
     });
     return {
       rows,
-      total: sum(current),
+      total: sum(current, 'total'),
       electric: sum(current, 'electricTotal'),
       water: sum(current, 'waterTotal'),
       rent: sum(current, 'rent'),
-      paid: sum(current.filter(bill => bill.paid)),
-      unpaid: sum(current.filter(bill => !bill.paid)),
-      prior: sum(outstanding.filter(bill => bill.month < month)),
-      former: rows.reduce((total, row) => total + sum(row.formerDebts), 0),
-      debt: sum(outstanding),
+      paid: sumBy(current, paidAmount),
+      unpaid: sumBy(current, remainingAmount),
+      prior: sumBy(outstanding.filter(bill => bill.month < month), remainingAmount),
+      former: rows.reduce((total, row) => total + sumBy(row.formerDebts, remainingAmount), 0),
+      debt: sumBy(outstanding, remainingAmount),
     };
   }
 }

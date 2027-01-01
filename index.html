@@ -80,7 +80,7 @@
                   <label>Chỉ số đầu đồng hồ mới<input id="startWater" type="number" min="0" step="any"></label>
                 </div>
               </div>
-              <label id="rentLabel">Tiền thuê tháng này (đ, không bắt buộc)<input id="billRent" type="number" min="0" step="1"></label>
+              <label id="rentLabel">Tiền thuê tháng này (đ, không bắt buộc)<input id="billRent" type="text" inputmode="numeric" autocomplete="off"></label>
               <p id="rentalInfo"></p>
               <label id="reasonLabel" hidden>Lý do bất thường<input id="alertReason"></label>
               <div id="billPreview" class="billpreview">
@@ -190,13 +190,13 @@
           <div class="fields">
             <label>Chỉ số điện ban đầu (kWh)<input name="initialElectric" type="number" min="0" step="any" required></label>
             <label>Chỉ số nước ban đầu (m³)<input name="initialWater" type="number" min="0" step="any" required></label>
-            <label>Đơn giá điện (đ/kWh)<input name="electricPrice" type="number" min="0" step="any" required></label>
-            <label>Đơn giá nước (đ/m³)<input name="waterPrice" type="number" min="0" step="any" required></label>
+            <label>Đơn giá điện (đ/kWh)<input name="electricPrice" type="text" inputmode="decimal" autocomplete="off" required></label>
+            <label>Đơn giá nước (đ/m³)<input name="waterPrice" type="text" inputmode="decimal" autocomplete="off" required></label>
           </div>
           <label>Phụ phí điện (%)<input name="electricSurcharge" type="number" min="0" step="any" required value="0"></label>
           <label class="check"><input name="priceForAll" type="checkbox"> Áp dụng giá này cho tất cả văn phòng</label>
           <label id="priceMonthLabel" hidden>Giá trên áp dụng từ tháng (để trống nếu không đổi giá)<input name="priceMonth" type="month"></label>
-          <label>Tiền thuê hàng tháng (đ, không bắt buộc)<input name="rent" type="number" min="0" step="1"></label>
+          <label>Tiền thuê hàng tháng (đ, không bắt buộc)<input name="rent" type="text" inputmode="numeric" autocomplete="off"></label>
           <label>Trạng thái cho thuê<select name="rentalStatus"><option value="UNKNOWN">Chưa xác định</option><option value="RENTED">Đang cho thuê</option><option value="VACANT">Đang trống</option></select></label>
           <label>Tháng hiệu lực<input name="rentalMonth" type="month"></label>
           <label class="check"><input name="newTenant" type="checkbox"> Khách thuê mới</label>

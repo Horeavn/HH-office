@@ -5,11 +5,22 @@ import { addMonths, toMonthKey } from '../js/core/utils.js';
 import { BillingManager } from '../js/domain/BillingManager.js';
 import { ConsumptionManager } from '../js/domain/ConsumptionManager.js';
 import { RentalHistory } from '../js/domain/RentalHistory.js';
+import { formatMoneyText, parseMoneyText, readMoney, showMoney } from '../js/ui/money.js';
 
 const reading = (electric, water, more = {}) => ({ electric: String(electric), water: String(water), ...more });
 
 test('Cộng tháng qua năm', () => {
   equal([addMonths('2026-12', 1), addMonths('2026-01', -1), addMonths('2026-05', 0)], ['2027-01', '2025-12', '2026-05']);
+});
+
+test('Đọc số tiền viết kiểu Việt Nam', () => {
+  const cases = { '3.500': 3500, '3500': 3500, '5.000.000': 5000000, '3,5': 3.5, '3.333,25': 3333.25, '3,500': 3500, '5,000,000': 5000000, '500.000 đ': 500000, '0': 0 };
+  for (const [input, expected] of Object.entries(cases)) equal(parseMoneyText(input), expected, input);
+  ok(Number.isNaN(parseMoneyText('')) && Number.isNaN(parseMoneyText('abc')), 'ô trống');
+  equal(['35000', '3.5000', '12,', '12,5', ''].map(formatMoneyText), ['35.000', '35.000', '12,', '12,5', '']);
+  const input = document.createElement('input');
+  showMoney(input, 3333.333);
+  equal([input.value, readMoney(input)], ['3.333,333', '3333.333'], 'giữ phần lẻ của dữ liệu cũ');
 });
 
 test('Tính tiền hóa đơn chuẩn', async () => {
@@ -41,9 +52,9 @@ test('H1: hủy hóa đơn mới nhất rồi nhập lại, có nhật ký', asy
   await billing.save(office.id, '2026-02', reading(1500, 20));
   await fails(() => billing.voidBill(office.id, '2026-01', 'x'), /mới nhất/);
   await fails(() => billing.voidBill(office.id, '2026-02', ' '), /lý do/);
-  await payment.setPaid(office.id, '2026-02', true, '2026-02-10');
+  const { payments } = await payment.pay(office.id, '2026-02', { amount: 1000, date: '2026-02-10' });
   await fails(() => billing.voidBill(office.id, '2026-02', 'sai số'), /chưa thanh toán/);
-  await payment.setPaid(office.id, '2026-02', false);
+  await payment.cancel(office.id, '2026-02', payments[0].id);
   await billing.voidBill(office.id, '2026-02', 'sai số');
   equal((await billing.save(office.id, '2026-02', reading(200, 20))).electricUsed, 50);
   const [log] = await billing.voidedBills();
@@ -128,7 +139,7 @@ test('H4, L3: phòng trống chỉ ghi chỉ số, có cảnh báo tiêu thụ',
   const bill = await billing.save(office.id, '2026-01', reading(600, 15, { rent: '5000000' }));
   equal([bill.total, bill.rent, bill.electricUsed, bill.alerts.length], [0, 0, 500, 2]);
   equal((await report.monthly('2026-01')).debt, 0);
-  await fails(() => payment.setPaid(office.id, '2026-01', true, '2026-01-05'), /phòng trống/);
+  await fails(() => payment.pay(office.id, '2026-01', { date: '2026-01-05' }), /phòng trống/);
 });
 
 test('L1: trạng thái thuê không bị bỏ qua âm thầm', () => {
@@ -322,9 +333,57 @@ test('L4: ngày thanh toán phải phù hợp với kỳ', async () => {
   const office = await offices.save({ ...FORM, code: 'A' });
   await billing.save(office.id, '2026-02', reading(150, 15));
   for (const date of ['2020-01-01', '2999-01-01', '2026-02-30', null]) {
-    await fails(() => payment.setPaid(office.id, '2026-02', true, date), /không hợp lệ/);
+    await fails(() => payment.pay(office.id, '2026-02', { date }), /không hợp lệ/);
   }
-  equal((await payment.setPaid(office.id, '2026-02', true, '2026-01-28')).paidDate, '2026-01-28');
+  equal((await payment.pay(office.id, '2026-02', { date: '2026-01-28' })).paidDate, '2026-01-28');
+});
+
+test('Thanh toán một phần: nhiều lần trả, công nợ và hủy một lần', async () => {
+  const { offices, billing, payment, report } = setup();
+  const office = await offices.save({ ...FORM, code: 'A' });
+  await billing.save(office.id, '2026-01', reading(150, 15));
+  await billing.save(office.id, '2026-02', reading(200, 20));
+  const pay = (amount, date) => payment.pay(office.id, '2026-01', { amount, date });
+  for (const amount of ['0', '-5', '1.5', '', 'x']) await fails(() => pay(amount, '2026-01-10'), /lớn hơn 0/);
+  await fails(() => pay(5215001, '2026-01-10'), /vượt quá/);
+  await pay('2000000', '2026-01-20');
+  const first = await pay(1000000, '2026-01-10');
+  equal([first.paid, first.paidDate, first.payments.map(item => item.date)], [false, null, ['2026-01-10', '2026-01-20']]);
+  const january = await report.monthly('2026-01');
+  equal([january.total, january.paid, january.unpaid, january.debt], [5215000, 3000000, 2215000, 2215000]);
+  const february = await report.monthly('2026-02');
+  equal([february.prior, february.debt], [2215000, 7430000]);
+  const full = await payment.pay(office.id, '2026-01', { date: '2026-02-05' });
+  equal([full.paid, full.paidDate, full.payments.at(-1).amount], [true, '2026-02-05', 2215000]);
+  await fails(() => pay(1, '2026-02-05'), /thanh toán đủ/);
+  equal((await report.monthly('2026-02')).prior, 0);
+  const undone = await payment.cancel(office.id, '2026-01', full.payments[1].id);
+  equal([undone.paid, undone.payments.length], [false, 2]);
+  equal((await report.monthly('2026-02')).prior, 2000000);
+  await fails(() => payment.cancel(office.id, '2026-01', 'x'), /Không tìm thấy/);
+});
+
+test('Thanh toán từ phiên bản cũ được hiểu là trả đủ và hủy được', async () => {
+  const { database, offices, billing, payment, report } = setup();
+  const office = await offices.save({ ...FORM, code: 'A' });
+  const { payments, ...legacy } = await billing.save(office.id, '2026-01', reading(150, 15));
+  await database.write(['bills'], tx => tx.put('bills', { ...legacy, paid: true, paidDate: '2026-01-20' }));
+  const before = await report.monthly('2026-01');
+  equal([before.paid, before.debt], [5215000, 0]);
+  const undone = await payment.cancel(office.id, '2026-01', 'full');
+  equal([undone.paid, undone.payments, (await report.monthly('2026-01')).debt], [false, [], 5215000]);
+  // Cửa sổ phiên bản cũ còn mở xác nhận một hóa đơn đã có danh sách rỗng.
+  await database.write(['bills'], tx => tx.put('bills', { ...undone, paid: true, paidDate: '2026-01-21' }));
+  equal((await report.monthly('2026-01')).debt, 0);
+});
+
+test('Hai cửa sổ không ghi trùng một lần trả', async () => {
+  const { offices, billing, payment } = setup();
+  const office = await offices.save({ ...FORM, code: 'A' });
+  await billing.save(office.id, '2026-01', reading(150, 15));
+  const pay = () => payment.pay(office.id, '2026-01', { amount: 2000000, date: '2026-01-20', expectedPaid: 0 });
+  await pay();
+  await fails(pay, /cửa sổ khác/);
 });
 
 test('L12: hai cửa sổ cùng lưu một kỳ chỉ một bên thành công', async () => {

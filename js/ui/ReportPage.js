@@ -1,11 +1,13 @@
 import { formatDate, formatMoney, formatMonth, toDateKey, toMonthKey } from '../core/utils.js';
 import { PaymentManager } from '../domain/PaymentManager.js';
+import { paidAmount, paymentStatus, paymentsOf, remainingAmount } from '../domain/payments.js';
 import { $, announceSaved, el, runAction, setMessage } from './dom.js';
+import { bindMoney, readMoney, showMoney } from './money.js';
 import { printInvoice } from './InvoicePrinter.js';
 
 const TOTALS = ['total', 'paid', 'unpaid', 'electric', 'water', 'rent', 'prior', 'former', 'debt'];
 const line = (text, warning = false) => el('p', { textContent: text, className: warning ? 'warning-text' : '' });
-const sum = bills => bills.reduce((total, bill) => total + bill.total, 0);
+const sum = bills => bills.reduce((total, bill) => total + remainingAmount(bill), 0);
 
 export class ReportPage {
   constructor({ report, payment, sync }) {
@@ -60,7 +62,7 @@ export class ReportPage {
     if (bill.chargeable === false) return [...nodes, line('Phòng trống: chỉ ghi chỉ số, không tính tiền.')];
     return [...nodes,
       line(`Tiền thuê: ${formatMoney(bill.rent)}`),
-      line(bill.paid ? 'Đã thanh toán' : 'Chưa thanh toán'),
+      line(paymentStatus(bill)),
       this.#paymentControls(bill),
       el('button', {
         type: 'button',
@@ -73,32 +75,51 @@ export class ReportPage {
 
   #debtList(debts, currentBill) {
     return debts.flatMap(debt => [
-      line(`${formatMonth(debt.month)}${debt.officeName ? ` (${debt.officeName})` : ''}: ${formatMoney(debt.total)}`),
+      line(`${formatMonth(debt.month)}${debt.officeName ? ` (${debt.officeName})` : ''}: còn ${formatMoney(remainingAmount(debt))}`),
       ...(debt.month === currentBill?.month ? [] : [this.#paymentControls(debt)]),
     ]);
   }
 
   #paymentControls(bill) {
+    const remaining = remainingAmount(bill);
+    const box = el('div', { className: 'payments' });
+    for (const payment of paymentsOf(bill)) {
+      const cancel = el('button', { type: 'button', className: 'secondary', textContent: 'Hủy lần trả này', onclick: () => this.#cancel(cancel, bill, payment) });
+      box.append(line(`Đã trả ${formatMoney(payment.amount)} · ${payment.date ? formatDate(payment.date) : 'chưa ghi ngày'}`), cancel);
+    }
+    if (remaining <= 0) return box;
+    if (paidAmount(bill) > 0) box.append(line(`Còn lại: ${formatMoney(remaining)}`, true));
+    const amount = el('input', { type: 'text', inputMode: 'numeric', autocomplete: 'off' });
+    bindMoney(amount);
+    showMoney(amount, remaining);
     const date = el('input', { type: 'date', min: PaymentManager.earliestDate(bill.month), max: toDateKey(), value: toDateKey() });
-    const button = el('button', {
-      type: 'button',
-      className: bill.paid ? 'secondary' : '',
-      textContent: bill.paid ? 'Hủy xác nhận thanh toán' : 'Xác nhận thanh toán',
-      onclick: () => this.#setPaid(button, bill, date.value),
-    });
-    return el('div', {}, bill.paid
-      ? line(`Ngày thanh toán: ${bill.paidDate ? formatDate(bill.paidDate) : 'Chưa ghi nhận'}`)
-      : el('label', {}, 'Ngày thanh toán', date), button);
+    const button = el('button', { type: 'button', textContent: 'Xác nhận thanh toán', onclick: () => this.#pay(button, bill, Number(readMoney(amount)), date.value) });
+    box.append(el('label', {}, 'Số tiền khách trả (sửa lại nếu trả một phần)', amount), el('label', {}, 'Ngày thanh toán', date), button);
+    return box;
   }
 
-  async #setPaid(button, bill, date) {
+  #pay(button, bill, amount, date) {
+    const question = `Ghi nhận khách trả ${formatMoney(amount)} cho hóa đơn ${formatMonth(bill.month)}?`;
+    return this.#change(button, 'Đã ghi nhận thanh toán.', () => (!amount || confirm(question))
+      && this.payment.pay(bill.officeId, bill.month, { amount, date, expectedPaid: paidAmount(bill) }));
+  }
+
+  #cancel(button, bill, payment) {
+    const question = `Hủy lần trả ${formatMoney(payment.amount)} của hóa đơn ${formatMonth(bill.month)}?`;
+    return this.#change(button, 'Đã hủy lần trả.', () => confirm(question) && this.payment.cancel(bill.officeId, bill.month, payment.id));
+  }
+
+  async #change(button, message, action) {
     const saved = await runAction(button, $('reportStatus'), async () => {
-      if (bill.paid && !confirm(`Hủy xác nhận thanh toán hóa đơn ${formatMonth(bill.month)}?`)) return null;
-      this.sync.authorizeFromClick();
-      return this.payment.setPaid(bill.officeId, bill.month, !bill.paid, date);
+      const result = action();
+      if (result) this.sync.authorizeFromClick();
+      try { return await result; } catch (error) {
+        if (error.stale) await this.show();
+        throw error;
+      }
     });
     if (!saved) return;
     await this.show();
-    announceSaved($('reportStatus'), 'Đã cập nhật thanh toán.', this.sync);
+    announceSaved($('reportStatus'), message, this.sync);
   }
 }

@@ -3,6 +3,9 @@ import { RENTAL_LABEL, RENTAL_STATUS, RentalHistory } from '../domain/RentalHist
 import { PRICE_FIELDS, TariffManager } from '../domain/TariffManager.js';
 import { UTILITIES, usedUtilities, uses } from '../domain/utilities.js';
 import { $, announceSaved, el, runAction, setMessage } from './dom.js';
+import { bindMoney, readMoney, showMoney } from './money.js';
+
+const MONEY_FIELDS = ['electricPrice', 'waterPrice', 'rent'];
 
 const priceText = (office, price) => usedUtilities(office).map(({ key }) => key === 'electric'
   ? `Điện ${formatMoney(price.electricPrice)} + ${price.electricSurcharge}%` : `Nước ${formatMoney(price.waterPrice)}`).join(' · ');
@@ -19,7 +22,8 @@ export class CatalogPage {
     $('search').oninput = () => this.render();
     const { elements } = this.form;
     elements.priceForAll.onchange = () => { this.#togglePriceMonth(); this.#suggestPriceMonth(); };
-    for (const name of PRICE_FIELDS) elements[name].oninput = () => this.#suggestPriceMonth(name);
+    for (const name of MONEY_FIELDS) bindMoney(elements[name], () => { if (PRICE_FIELDS.includes(name)) this.#suggestPriceMonth(name); });
+    elements.electricSurcharge.oninput = () => this.#suggestPriceMonth('electricSurcharge');
     for (const utility of UTILITIES) elements[`uses${utility.name}`].onchange = () => this.#toggleUtility(utility, true);
     elements.rentalStatus.onchange = () => this.#toggleSameTenant();
     this.form.onsubmit = event => { event.preventDefault(); void this.#save(); };
@@ -61,9 +65,10 @@ export class CatalogPage {
     const last = item ? RentalHistory.entries(item.office).at(-1) : null;
     if (item) {
       for (const name of ['code', 'name', 'initialElectric', 'initialWater']) elements[name].value = item.office[name];
-      elements.rent.value = item.office.rent || '';
+      showMoney(elements.rent, item.office.rent || '');
       const latest = TariffManager.latest(item.office, item.tariffs);
-      for (const name of PRICE_FIELDS) elements[name].value = latest[name];
+      elements.electricSurcharge.value = latest.electricSurcharge;
+      for (const name of ['electricPrice', 'waterPrice']) showMoney(elements[name], latest[name]);
       for (const utility of UTILITIES) elements[`uses${utility.name}`].checked = uses(item.office, utility);
     }
     const lastBill = billMonths.at(-1);
@@ -141,6 +146,7 @@ export class CatalogPage {
   async #save() {
     const saved = await runAction(this.form.querySelector('[type=submit]'), $('error'), async () => {
       const data = Object.fromEntries(new FormData(this.form));
+      for (const name of MONEY_FIELDS) data[name] = readMoney(this.form.elements[name]);
       if (!this.#confirmPrices(data)) return null;
       this.sync.authorizeFromClick();
       return this.offices.save(data, this.editing?.office.id ?? null);

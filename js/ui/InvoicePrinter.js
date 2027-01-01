@@ -1,4 +1,5 @@
 import { formatDate, formatMoney, formatMonth, formatQuantity } from '../core/utils.js';
+import { paidAmount, paymentStatus, paymentsOf, remainingAmount } from '../domain/payments.js';
 
 const STYLE = `@page{size:A4;margin:18mm}
 body{font:15px Arial,sans-serif;color:#102a43;max-width:720px;margin:24px auto;padding:0 12px}
@@ -33,7 +34,9 @@ function invoiceRows(bill, prior) {
     ]),
     ['Tổng hóa đơn kỳ này', formatMoney(bill.total)],
     ['Công nợ kỳ trước', formatMoney(prior)],
-    ['Đã thanh toán kỳ này', formatMoney(bill.paid ? bill.total : 0)],
+    ...paymentsOf(bill).map(payment => [`Đã trả${payment.date ? ` ngày ${formatDate(payment.date)}` : ''}`, formatMoney(payment.amount)]),
+    ['Đã thanh toán kỳ này', formatMoney(paidAmount(bill))],
+    ['Còn lại kỳ này', formatMoney(remainingAmount(bill))],
   ];
 }
 
@@ -57,15 +60,15 @@ export function printInvoice(office, bill, debts) {
   add(header, 'p', `Tháng ${formatMonth(bill.month)}`);
   add(doc.body, 'p', `Văn phòng: ${bill.officeCode || office.code} · ${bill.officeName || office.name}`);
 
-  const prior = debts.filter(debt => debt.month < bill.month && !debt.paid).reduce((total, debt) => total + debt.total, 0);
+  const prior = debts.filter(debt => debt.month < bill.month).reduce((total, debt) => total + remainingAmount(debt), 0);
   const table = add(doc.body, 'table');
   for (const [label, value] of invoiceRows(bill, prior)) {
     const row = add(table, 'tr');
     add(row, 'td', label);
     add(row, 'td', value);
   }
-  add(doc.body, 'p', `TỔNG CÒN PHẢI THANH TOÁN: ${formatMoney(prior + (bill.paid ? 0 : bill.total))}`, { className: 'total' });
-  add(doc.body, 'p', `Hóa đơn kỳ này: ${bill.paid ? 'Đã' : 'Chưa'} thanh toán${bill.paid && bill.paidDate ? ` (${formatDate(bill.paidDate)})` : ''}`);
+  add(doc.body, 'p', `TỔNG CÒN PHẢI THANH TOÁN: ${formatMoney(prior + remainingAmount(bill))}`, { className: 'total' });
+  add(doc.body, 'p', `Hóa đơn kỳ này: ${paymentStatus(bill)}`);
   add(doc.body, 'p', 'Xin chân thành cảm ơn Quý khách!');
   add(doc.body, 'button', 'In / Lưu PDF', { onclick: () => view.print() });
   view.focus();

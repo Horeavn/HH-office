@@ -29,6 +29,10 @@
 > - Hủy rồi lập lại một kỳ cũ sau khi bật thêm điện hoặc nước có thể dùng giá trước đó; giá hiện ngay trên form nhập chỉ số.
 > - Giá 0 đặt cố ý cho loại chưa từng lập hóa đơn sẽ được thay bằng giá đang lưu khi tắt rồi bật lại.
 
+> **V1.4.0 (01/01/2027):** thêm thanh toán một phần. Kiểm toán độc lập lần 1: PASS WITH NOTES (1 MEDIUM, 2 LOW); cả ba đã sửa: gõ số tiền kiểu `500.000`, ghi trùng giữa hai cửa sổ, cửa sổ phiên bản cũ còn mở. Ô Tiền thuê và Đơn giá cũng đã hiểu đúng cách viết `3.500`. Kiểm thử 60/60 đạt, đã thử nâng cấp từ V1.3.1.
+> Giới hạn LOW: cửa sổ V1.3.1 còn mở khi nâng cấp không biết các lần trả một phần; cần đóng và mở lại app.
+> Kiểm toán lần 3: PASS WITH NOTES. Giới hạn LOW: sửa tay một giá cũ có từ 3 chữ số lẻ (ví dụ `3.333,333`) thì phần lẻ bị gộp thành hàng nghìn; số mới hiện ngay trên ô.
+
 ## 1. Tóm tắt
 
 | Mã | Mức | Vấn đề | Bằng chứng | Trạng thái |

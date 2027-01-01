@@ -103,6 +103,22 @@ test('Giao diện: tổng hợp, thanh toán, in thông báo', async () => {
   const button = label => [...$('reportRows').querySelectorAll('button')].find(item => item.textContent === label);
   button('Xuất PDF').click();
   ok(/TỔNG CÒN PHẢI THANH TOÁN: 5\.215\.000/.test(printed.contentDocument.body.textContent), 'nội dung in');
+  const amount = $('reportRows').querySelector('.payments input[inputmode=numeric]');
+  equal(amount.value, '5.215.000');
+  amount.value = '2.000.0000'; amount.oninput();
+  equal(amount.value, '20.000.000');
+  amount.value = '2.000.000'; amount.oninput();
+  const asked = [];
+  frame.contentWindow.confirm = message => { asked.push(message); return asked.length > 1; };
+  button('Xác nhận thanh toán').click();
+  await wait(200);
+  ok(/2\.000\.000/.test(asked[0]) && digits(text('reportPaid')) === '0', 'không đồng ý thì không ghi');
+  button('Xác nhận thanh toán').click();
+  await until(() => digits(text('reportPaid')) === '2000000' && digits(text('reportUnpaid')) === '3215000', 'trả một phần');
+  button('Xuất PDF').click();
+  ok(/Đã trả ngày.*2\.000\.000.*TỔNG CÒN PHẢI THANH TOÁN: 3\.215\.000.*một phần/.test(printed.contentDocument.body.textContent), 'in khi trả một phần');
+  button('Hủy lần trả này').click();
+  await until(() => digits(text('reportPaid')) === '0', 'hủy lần trả');
   button('Xác nhận thanh toán').click();
   await until(() => digits(text('reportPaid')) === '5215000', 'đã thanh toán');
   await until(() => /Đã lưu lên Google Drive/.test(text('reportStatus')), 'thanh toán lên Drive');
@@ -149,7 +165,7 @@ test('Giao diện: văn phòng chỉ dùng điện', async () => {
   $('add').click();
   const { elements } = $('officeForm');
   for (const [name, value] of Object.entries({ code: 'p102', name: 'Kho', initialElectric: 0, electricPrice: 3000 })) elements[name].value = value;
-  elements.waterPrice.value = -5;
+  elements.initialWater.value = -5;
   elements.usesWater.click();
   ok(elements.waterPrice.closest('label').hidden, 'ẩn giá nước');
   $('officeForm').requestSubmit();
@@ -201,6 +217,32 @@ test('Giao diện: đổi giá tự gợi ý tháng; mở form không đổi gì
   equal(elements.priceMonth.value, addMonths(month, 1));
   $('officeForm').requestSubmit();
   await until(() => /3\.500/.test(text('offices')), 'giá mới trong danh mục');
+});
+
+test('Giao diện: gõ giá và tiền thuê có dấu chấm', async () => {
+  page('home'); page('catalog');
+  await wait(300);
+  $('add').click();
+  const { elements } = $('officeForm');
+  for (const [name, value] of Object.entries({ code: 'p104', name: 'Dấu chấm', initialElectric: 0, initialWater: 0 })) elements[name].value = value;
+  for (const [name, value] of Object.entries({ electricPrice: '3.500', waterPrice: '12.000', rent: '5.000.000' })) {
+    // Gõ từng phím như người dùng.
+    for (const key of value) { elements[name].value += key; elements[name].oninput(); }
+    equal(elements[name].value, value);
+  }
+  $('officeForm').requestSubmit();
+  const offices = new OfficeManager(new DatabaseManager());
+  const find = async () => (await offices.list()).find(item => item.code === 'P104');
+  await until(find, 'đã lưu P104');
+  const saved = await find();
+  equal([saved.electricPrice, saved.waterPrice, saved.rent], [3500, 12000, 5000000]);
+  page('reading');
+  await until(() => [...$('billOffice').options].some(option => option.value === saved.id), 'P104 trong danh sách');
+  $('billOffice').value = saved.id; $('billOffice').onchange();
+  await until(() => $('billRent').value === '5.000.000', 'tiền thuê có dấu chấm');
+  $('billRent').value = '4.500.000'; $('billRent').oninput();
+  $('newElectric').value = 10; $('newWater').value = 1; $('newWater').oninput();
+  ok(/Tổng thanh toán: 4\.547\.000/.test(text('billPreview')), text('billPreview'));
 });
 
 test('Giao diện: hỏi lại trước khi thay lịch giá, kể cả loại vừa bật hoặc đang tắt', async () => {
