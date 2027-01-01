@@ -12,12 +12,12 @@ button{padding:12px;background:#102a43;color:white;border:0;border-radius:6px}
 
 function invoiceRows(bill, prior) {
   const meterRow = (label, meter) => meter
-    ? [[`Thay đồng hồ ${label}`, `cuối đồng hồ cũ ${meter.end}, đầu đồng hồ mới ${meter.start}`]] : [];
+    ? [[`Thay đồng hồ ${label}`, `cuối đồng hồ cũ ${formatQuantity(meter.end)}, đầu đồng hồ mới ${formatQuantity(meter.start)}`]] : [];
   return [
     ['Nội dung', 'Giá trị'],
     ...(bill.rent ? [['Tiền thuê', formatMoney(bill.rent)]] : []),
     ...(bill.usesElectric === false ? [] : [
-      ['Chỉ số điện cũ / mới', `${bill.oldElectric} / ${bill.newElectric}`],
+      ['Chỉ số điện cũ / mới', `${formatQuantity(bill.oldElectric)} / ${formatQuantity(bill.newElectric)}`],
       ...meterRow('điện', bill.meters?.electric),
       ['Điện tiêu thụ', `${formatQuantity(bill.electricUsed)} kWh`],
       ['Đơn giá điện', `${formatMoney(bill.electricPrice)}/kWh`],
@@ -26,7 +26,7 @@ function invoiceRows(bill, prior) {
       ['Tổng tiền điện', formatMoney(bill.electricTotal)],
     ]),
     ...(bill.usesWater === false ? [] : [
-      ['Chỉ số nước cũ / mới', `${bill.oldWater} / ${bill.newWater}`],
+      ['Chỉ số nước cũ / mới', `${formatQuantity(bill.oldWater)} / ${formatQuantity(bill.newWater)}`],
       ...meterRow('nước', bill.meters?.water),
       ['Nước tiêu thụ', `${formatQuantity(bill.waterUsed)} m³`],
       ['Đơn giá nước', `${formatMoney(bill.waterPrice)}/m³`],

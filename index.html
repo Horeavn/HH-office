@@ -58,26 +58,26 @@
                 <h3 class="electric">Điện</h3>
                 <div class="fields">
                   <label>Chỉ số cũ<input id="oldElectric" readonly></label>
-                  <label>Chỉ số mới<input id="newElectric" type="number" min="0" step="any" required></label>
+                  <label>Chỉ số mới<input id="newElectric" type="text" inputmode="decimal" autocomplete="off" required></label>
                 </div>
                 <p id="electricInfo"></p>
                 <label class="check"><input type="checkbox" id="replaceElectric"> Thay đồng hồ điện</label>
                 <div id="meterElectric" hidden>
-                  <label>Chỉ số cuối đồng hồ cũ<input id="endElectric" type="number" min="0" step="any"></label>
-                  <label>Chỉ số đầu đồng hồ mới<input id="startElectric" type="number" min="0" step="any"></label>
+                  <label>Chỉ số cuối đồng hồ cũ<input id="endElectric" type="text" inputmode="decimal" autocomplete="off"></label>
+                  <label>Chỉ số đầu đồng hồ mới<input id="startElectric" type="text" inputmode="decimal" autocomplete="off"></label>
                 </div>
               </div>
               <div id="boxWater">
                 <h3 class="water">Nước</h3>
                 <div class="fields">
                   <label>Chỉ số cũ<input id="oldWater" readonly></label>
-                  <label>Chỉ số mới<input id="newWater" type="number" min="0" step="any" required></label>
+                  <label>Chỉ số mới<input id="newWater" type="text" inputmode="decimal" autocomplete="off" required></label>
                 </div>
                 <p id="waterInfo"></p>
                 <label class="check"><input type="checkbox" id="replaceWater"> Thay đồng hồ nước</label>
                 <div id="meterWater" hidden>
-                  <label>Chỉ số cuối đồng hồ cũ<input id="endWater" type="number" min="0" step="any"></label>
-                  <label>Chỉ số đầu đồng hồ mới<input id="startWater" type="number" min="0" step="any"></label>
+                  <label>Chỉ số cuối đồng hồ cũ<input id="endWater" type="text" inputmode="decimal" autocomplete="off"></label>
+                  <label>Chỉ số đầu đồng hồ mới<input id="startWater" type="text" inputmode="decimal" autocomplete="off"></label>
                 </div>
               </div>
               <label id="rentLabel">Tiền thuê tháng này (đ, không bắt buộc)<input id="billRent" type="text" inputmode="numeric" autocomplete="off"></label>
@@ -188,8 +188,8 @@
           <label class="check"><input name="usesElectric" type="checkbox" checked> Dùng điện</label>
           <label class="check"><input name="usesWater" type="checkbox" checked> Dùng nước</label>
           <div class="fields">
-            <label>Chỉ số điện ban đầu (kWh)<input name="initialElectric" type="number" min="0" step="any" required></label>
-            <label>Chỉ số nước ban đầu (m³)<input name="initialWater" type="number" min="0" step="any" required></label>
+            <label>Chỉ số điện ban đầu (kWh)<input name="initialElectric" type="text" inputmode="decimal" autocomplete="off" required></label>
+            <label>Chỉ số nước ban đầu (m³)<input name="initialWater" type="text" inputmode="decimal" autocomplete="off" required></label>
             <label>Đơn giá điện (đ/kWh)<input name="electricPrice" type="text" inputmode="decimal" autocomplete="off" required></label>
             <label>Đơn giá nước (đ/m³)<input name="waterPrice" type="text" inputmode="decimal" autocomplete="off" required></label>
           </div>

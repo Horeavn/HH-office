@@ -1,4 +1,4 @@
-import { formatDate, formatMoney, formatMonth, toDateKey, toMonthKey } from '../core/utils.js';
+import { formatDate, formatMoney, formatMonth, formatQuantity, toDateKey, toMonthKey } from '../core/utils.js';
 import { PaymentManager } from '../domain/PaymentManager.js';
 import { paidAmount, paymentStatus, paymentsOf, remainingAmount } from '../domain/payments.js';
 import { $, announceSaved, el, runAction, setMessage } from './dom.js';
@@ -52,12 +52,12 @@ export class ReportPage {
       ...(bill.alerts || []).map(alert => line(`⚠ ${alert.text}`, true)),
       ...(bill.reason ? [line(`Lý do: ${bill.reason}`)] : []),
       ...Object.entries(bill.meters || {}).filter(([, meter]) => meter)
-        .map(([key, meter]) => line(`Thay đồng hồ ${key === 'electric' ? 'điện' : 'nước'}: cuối cũ ${meter.end}, đầu mới ${meter.start}`)),
+        .map(([key, meter]) => line(`Thay đồng hồ ${key === 'electric' ? 'điện' : 'nước'}: cuối cũ ${formatQuantity(meter.end)}, đầu mới ${formatQuantity(meter.start)}`)),
       ...(bill.usesElectric === false ? [line('Không dùng điện')] : [
-        line(`Điện: ${bill.oldElectric} → ${bill.newElectric} kWh | ${formatMoney(bill.electricTotal)}`),
+        line(`Điện: ${formatQuantity(bill.oldElectric)} → ${formatQuantity(bill.newElectric)} kWh | ${formatMoney(bill.electricTotal)}`),
         line(`Trong đó phụ phí điện: ${formatMoney(bill.surcharge)}`)]),
       bill.usesWater === false ? line('Không dùng nước')
-        : line(`Nước: ${bill.oldWater} → ${bill.newWater} m³ | ${formatMoney(bill.waterTotal)}`),
+        : line(`Nước: ${formatQuantity(bill.oldWater)} → ${formatQuantity(bill.newWater)} m³ | ${formatMoney(bill.waterTotal)}`),
     ];
     if (bill.chargeable === false) return [...nodes, line('Phòng trống: chỉ ghi chỉ số, không tính tiền.')];
     return [...nodes,

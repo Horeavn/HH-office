@@ -1,11 +1,12 @@
 import { equal, fails, ok, test } from './harness.js';
 import { FORM, setup } from './fixtures.js';
 import { DatabaseManager } from '../js/core/DatabaseManager.js';
-import { addMonths, toMonthKey } from '../js/core/utils.js';
+import { addMonths, formatQuantity, toMonthKey } from '../js/core/utils.js';
 import { BillingManager } from '../js/domain/BillingManager.js';
 import { ConsumptionManager } from '../js/domain/ConsumptionManager.js';
 import { RentalHistory } from '../js/domain/RentalHistory.js';
 import { formatMoneyText, parseMoneyText, readMoney, showMoney } from '../js/ui/money.js';
+import { parseQuantityText, readQuantity, showQuantity } from '../js/ui/quantity.js';
 
 const reading = (electric, water, more = {}) => ({ electric: String(electric), water: String(water), ...more });
 
@@ -21,6 +22,19 @@ test('Đọc số tiền viết kiểu Việt Nam', () => {
   const input = document.createElement('input');
   showMoney(input, 3333.333);
   equal([input.value, readMoney(input)], ['3.333,333', '3333.333'], 'giữ phần lẻ của dữ liệu cũ');
+});
+
+test('Đọc chỉ số viết kiểu Việt Nam', () => {
+  const cases = { '1500': 1500, '1.500': 1500, '1.234.567,8': 1234567.8, '150,7': 150.7, '150.7': 150.7, '1500.5': 1500.5, '12,345': 12.345, '0.125': 0.125, '0': 0, ' 7 ': 7, '12,': 12 };
+  for (const [input, expected] of Object.entries(cases)) equal(parseQuantityText(input), expected, input);
+  for (const input of ['', '-5', 'abc', '1e5', '1,500.5', '1.50.000', ',5', '1,2,3']) ok(Number.isNaN(parseQuantityText(input)), input);
+  const input = document.createElement('input');
+  equal(readQuantity(input), '');
+  for (const value of [0, 150.7, 12.345, 0.001, 1234567.891, 99999.999]) {
+    showQuantity(input, value);
+    equal(readQuantity(input), String(value), 'mở rồi lưu không đổi số');
+  }
+  equal([1500, 150.7, 0.1 + 0.2].map(formatQuantity), ['1.500', '150,7', '0,3']);
 });
 
 test('Tính tiền hóa đơn chuẩn', async () => {

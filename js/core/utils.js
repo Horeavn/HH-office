@@ -25,7 +25,7 @@ export function isDateKey(value) {
 export const formatMonth = month => month.split('-').reverse().join('/');
 export const formatDate = date => date.split('-').reverse().join('/');
 export const formatMoney = value => `${Number(value ?? 0).toLocaleString('vi-VN')} ₫`;
-export const formatQuantity = value => String(Number(Number(value).toFixed(6)));
+export const formatQuantity = value => Number(value).toLocaleString('vi-VN', { maximumFractionDigits: 6 });
 export const formatDateTime = value => new Date(value).toLocaleString('vi-VN');
 
 export function parseNonNegative(value, message) {

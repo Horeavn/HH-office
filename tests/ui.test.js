@@ -3,7 +3,9 @@ import { FORM } from './fixtures.js';
 import { DatabaseManager } from '../js/core/DatabaseManager.js';
 import { APP_VERSION } from '../js/core/version.js';
 import { addMonths, toMonthKey } from '../js/core/utils.js';
+import { BillingManager } from '../js/domain/BillingManager.js';
 import { OfficeManager } from '../js/domain/OfficeManager.js';
+import { printInvoice } from '../js/ui/InvoicePrinter.js';
 
 const frame = document.createElement('iframe');
 frame.style = 'width:400px;height:800px;border:0';
@@ -243,6 +245,44 @@ test('Giao diện: gõ giá và tiền thuê có dấu chấm', async () => {
   $('billRent').value = '4.500.000'; $('billRent').oninput();
   $('newElectric').value = 10; $('newWater').value = 1; $('newWater').oninput();
   ok(/Tổng thanh toán: 4\.547\.000/.test(text('billPreview')), text('billPreview'));
+});
+
+test('Giao diện: gõ chỉ số có dấu chấm và phần lẻ', async () => {
+  page('home'); page('catalog');
+  await wait(300);
+  $('add').click();
+  const { elements } = $('officeForm');
+  for (const [name, value] of Object.entries({ code: 'p105', name: 'Chỉ số', initialElectric: '1.500', initialWater: '12,345', electricPrice: '1.000', waterPrice: '1.000' })) elements[name].value = value;
+  $('officeForm').requestSubmit();
+  const offices = new OfficeManager(new DatabaseManager());
+  const find = async () => (await offices.list()).find(item => item.code === 'P105');
+  await until(find, 'đã lưu P105');
+  const saved = await find();
+  equal([saved.initialElectric, saved.initialWater], [1500, 12.345]);
+  page('reading');
+  await until(() => [...$('billOffice').options].some(option => option.value === saved.id), 'P105 trong danh sách');
+  $('billOffice').value = saved.id; $('billOffice').onchange();
+  await until(() => $('oldElectric').value === '1500' && $('oldWater').value === '12,345', 'chỉ số cũ');
+  $('newElectric').value = '1.650,5'; $('newWater').value = '-5'; $('newWater').oninput();
+  ok(/số không âm/.test(text('billPreview')), 'từ chối số âm');
+  $('newWater').value = '13.5'; $('newWater').onchange(); $('newWater').oninput();
+  equal($('newWater').value, '13,5');
+  ok(/Điện \(150,5 kWh\): 150\.500.*Nước \(1,155 m³\): 1\.155/.test(text('billPreview')), text('billPreview'));
+  // Thay đồng hồ: 1.500 → 1.600 rồi 0 → 1.000.
+  $('replaceElectric').click();
+  $('endElectric').value = '1.600'; $('startElectric').value = '0'; $('newElectric').value = '1.000'; $('newElectric').oninput();
+  ok(/Điện \(1\.100 kWh\)/.test(text('billPreview')), text('billPreview'));
+  $('newElectric').onchange();
+  equal($('newElectric').value, '1000', 'ô nhập không có dấu chấm để sửa không bị hiểu nhầm');
+  const context = await new BillingManager(new DatabaseManager()).context(saved.id, $('billMonth').value);
+  const bill = new BillingManager(new DatabaseManager()).calculate(context, { electric: '1000', water: '13.5', rent: '', reason: 'x', meters: { electric: { end: '1600.5', start: '0' } } });
+  const paper = document.createElement('iframe');
+  document.body.append(paper);
+  const openWindow = window.open;
+  window.open = () => paper.contentWindow;
+  try { printInvoice(saved, { ...bill, month: $('billMonth').value }, []); } finally { window.open = openWindow; }
+  const invoice = paper.contentDocument.body.textContent;
+  ok(/12,345/.test(invoice) && /1\.600,5/.test(invoice) && !/12\.345|1600\.5/.test(invoice), invoice);
 });
 
 test('Giao diện: hỏi lại trước khi thay lịch giá, kể cả loại vừa bật hoặc đang tắt', async () => {

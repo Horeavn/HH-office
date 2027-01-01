@@ -33,6 +33,8 @@
 > Giới hạn LOW: cửa sổ V1.3.1 còn mở khi nâng cấp không biết các lần trả một phần; cần đóng và mở lại app.
 > Kiểm toán lần 3: PASS WITH NOTES. Giới hạn LOW: sửa tay một giá cũ có từ 3 chữ số lẻ (ví dụ `3.333,333`) thì phần lẻ bị gộp thành hàng nghìn; số mới hiện ngay trên ô.
 
+> **V1.4.1 (02/01/2027):** ô chỉ số điện, nước hiểu đúng cách viết `1.500` và `150,7`; chỉ số trên màn hình và bản in cũng hiện theo cách này. Kiểm thử 62/62 đạt. Kiểm toán lần 1: PASS WITH NOTES (2 MEDIUM), cả hai đã sửa: ô nhập không tự thêm dấu chấm để sửa số không bị hiểu nhầm; chỉ số trên bản in và khi thay đồng hồ hiện đúng kiểu mới. Kiểm toán lần 2: PASS.
+
 ## 1. Tóm tắt
 
 | Mã | Mức | Vấn đề | Bằng chứng | Trạng thái |

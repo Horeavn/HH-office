@@ -4,8 +4,10 @@ import { PRICE_FIELDS, TariffManager } from '../domain/TariffManager.js';
 import { UTILITIES, usedUtilities, uses } from '../domain/utilities.js';
 import { $, announceSaved, el, runAction, setMessage } from './dom.js';
 import { bindMoney, readMoney, showMoney } from './money.js';
+import { bindQuantity, readQuantity, showQuantity } from './quantity.js';
 
 const MONEY_FIELDS = ['electricPrice', 'waterPrice', 'rent'];
+const INITIAL_FIELDS = UTILITIES.map(({ name }) => `initial${name}`);
 
 const priceText = (office, price) => usedUtilities(office).map(({ key }) => key === 'electric'
   ? `Điện ${formatMoney(price.electricPrice)} + ${price.electricSurcharge}%` : `Nước ${formatMoney(price.waterPrice)}`).join(' · ');
@@ -23,6 +25,7 @@ export class CatalogPage {
     const { elements } = this.form;
     elements.priceForAll.onchange = () => { this.#togglePriceMonth(); this.#suggestPriceMonth(); };
     for (const name of MONEY_FIELDS) bindMoney(elements[name], () => { if (PRICE_FIELDS.includes(name)) this.#suggestPriceMonth(name); });
+    for (const name of INITIAL_FIELDS) bindQuantity(elements[name]);
     elements.electricSurcharge.oninput = () => this.#suggestPriceMonth('electricSurcharge');
     for (const utility of UTILITIES) elements[`uses${utility.name}`].onchange = () => this.#toggleUtility(utility, true);
     elements.rentalStatus.onchange = () => this.#toggleSameTenant();
@@ -64,7 +67,8 @@ export class CatalogPage {
     const billMonths = item?.billMonths || [];
     const last = item ? RentalHistory.entries(item.office).at(-1) : null;
     if (item) {
-      for (const name of ['code', 'name', 'initialElectric', 'initialWater']) elements[name].value = item.office[name];
+      for (const name of ['code', 'name']) elements[name].value = item.office[name];
+      for (const name of INITIAL_FIELDS) showQuantity(elements[name], item.office[name]);
       showMoney(elements.rent, item.office.rent || '');
       const latest = TariffManager.latest(item.office, item.tariffs);
       elements.electricSurcharge.value = latest.electricSurcharge;
@@ -91,7 +95,8 @@ export class CatalogPage {
     for (const field of [`initial${name}`, ...prices]) {
       const input = elements[field];
       input.closest('label').hidden = !enabled;
-      if (!enabled && !input.validity.valid) input.value = '0';
+      const invalid = !input.validity.valid || (INITIAL_FIELDS.includes(field) && readQuantity(input) === 'NaN');
+      if (!enabled && invalid) input.value = '0';
       if (enabled && byUser && input.value === '0' && !input.readOnly && field !== 'electricSurcharge') input.value = '';
     }
   }
@@ -147,6 +152,7 @@ export class CatalogPage {
     const saved = await runAction(this.form.querySelector('[type=submit]'), $('error'), async () => {
       const data = Object.fromEntries(new FormData(this.form));
       for (const name of MONEY_FIELDS) data[name] = readMoney(this.form.elements[name]);
+      for (const name of INITIAL_FIELDS) data[name] = readQuantity(this.form.elements[name]);
       if (!this.#confirmPrices(data)) return null;
       this.sync.authorizeFromClick();
       return this.offices.save(data, this.editing?.office.id ?? null);

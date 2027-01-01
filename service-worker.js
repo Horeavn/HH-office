@@ -1,5 +1,5 @@
 /** Khi phát hành: đổi VERSION cùng lúc với APP_VERSION trong js/core/version.js. */
-const VERSION = '1.4.0';
+const VERSION = '1.4.1';
 const PREFIX = 'h-office-shell-';
 const CACHE = `${PREFIX}${VERSION}`;
 const NETWORK_TIMEOUT = 5000;
@@ -11,7 +11,7 @@ const ASSETS = [
   './js/domain/PaymentManager.js', './js/domain/RentalHistory.js', './js/domain/ReportManager.js', './js/domain/TariffManager.js', './js/domain/utilities.js', './js/domain/payments.js',
   './js/backup/BackupManager.js', './js/backup/BackupValidator.js', './js/backup/DriveManager.js', './js/backup/SyncManager.js',
   './js/ui/CatalogPage.js', './js/ui/InvoicePrinter.js', './js/ui/ReadingPage.js', './js/ui/ReportPage.js',
-  './js/ui/SettingsPage.js', './js/ui/SyncBanner.js', './js/ui/dom.js', './js/ui/money.js',
+  './js/ui/SettingsPage.js', './js/ui/SyncBanner.js', './js/ui/dom.js', './js/ui/money.js', './js/ui/quantity.js',
 ];
 const ASSET_URLS = new Set(ASSETS.map(path => new URL(path, self.registration.scope).href));
 

@@ -4,6 +4,7 @@ import { RENTAL_LABEL } from '../domain/RentalHistory.js';
 import { UTILITIES, usedUtilities, uses } from '../domain/utilities.js';
 import { $, announceSaved, el, runAction, setMessage } from './dom.js';
 import { bindMoney, readMoney, showMoney } from './money.js';
+import { bindQuantity, readQuantity, showQuantity } from './quantity.js';
 
 const METERS = UTILITIES.map(utility => utility.name);
 
@@ -15,7 +16,7 @@ export class ReadingPage {
     $('billMonth').value = toMonthKey();
     for (const id of ['billMonth', 'billOffice']) $(id).onchange = () => this.load();
     for (const id of ['newElectric', 'newWater', 'endElectric', 'startElectric', 'endWater', 'startWater']) {
-      $(id).oninput = () => this.preview();
+      bindQuantity($(id), () => this.preview());
     }
     bindMoney($('billRent'), () => this.preview());
     for (const meter of METERS) $(`replace${meter}`).onchange = () => { this.#toggleMeters(); this.preview(); };
@@ -58,8 +59,8 @@ export class ReadingPage {
     $('rentalInfo').textContent = context.chargeable
       ? `Trạng thái thuê: ${RENTAL_LABEL[context.rentalStatus] || RENTAL_LABEL.UNKNOWN}`
       : 'Phòng đang trống: chỉ ghi chỉ số, không tính tiền.';
-    $('oldElectric').value = context.oldElectric;
-    $('oldWater').value = context.oldWater;
+    showQuantity($('oldElectric'), context.oldElectric);
+    showQuantity($('oldWater'), context.oldWater);
     $('electricInfo').textContent = `${formatMoney(context.electricPrice)}/kWh + ${context.electricSurcharge}% phụ phí`;
     $('waterInfo').textContent = `${formatMoney(context.waterPrice)}/m³`;
     for (const utility of UTILITIES) {
@@ -76,12 +77,11 @@ export class ReadingPage {
   }
 
   #setInputs(values, locked) {
-    const set = (id, value) => { $(id).value = value ?? ''; $(id).readOnly = locked; };
+    const set = (id, value, show = showQuantity) => { show($(id), value); $(id).readOnly = locked; };
     set('newElectric', values.newElectric);
     set('newWater', values.newWater);
-    showMoney($('billRent'), values.rent || '');
-    $('billRent').readOnly = locked;
-    set('alertReason', values.reason);
+    set('billRent', values.rent || '', showMoney);
+    set('alertReason', values.reason, (input, value) => { input.value = value ?? ''; });
     for (const meter of METERS) {
       const change = values.meters?.[meter.toLowerCase()];
       $(`replace${meter}`).checked = !!change;
@@ -97,10 +97,10 @@ export class ReadingPage {
   #input() {
     const meters = {};
     for (const meter of METERS) {
-      if ($(`replace${meter}`).checked) meters[meter.toLowerCase()] = { end: $(`end${meter}`).value, start: $(`start${meter}`).value };
+      if ($(`replace${meter}`).checked) meters[meter.toLowerCase()] = { end: readQuantity($(`end${meter}`)), start: readQuantity($(`start${meter}`)) };
     }
     return {
-      electric: $('newElectric').value, water: $('newWater').value, rent: readMoney($('billRent')), meters, reason: $('alertReason').value,
+      electric: readQuantity($('newElectric')), water: readQuantity($('newWater')), rent: readMoney($('billRent')), meters, reason: $('alertReason').value,
     };
   }
 
