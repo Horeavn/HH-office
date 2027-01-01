@@ -10,7 +10,7 @@ const KEYS = Object.freeze({
 const KEEP_DAYS = 30;
 const KEEP_MONTHS = 12;
 const EXPIRY_MARGIN = 60000;
-const CONNECT_TIMEOUT = 120000;
+const CONNECT_TIMEOUT = 300000;
 const REQUEST_TIMEOUT = 60000;
 const CONNECT_ERRORS = {
   popup_failed_to_open: 'Trình duyệt đã chặn cửa sổ Google. Hãy cho phép cửa sổ bật lên rồi bấm Kết nối lại.',
@@ -18,11 +18,20 @@ const CONNECT_ERRORS = {
   access_denied: 'Anh/chị chưa cấp quyền Google Drive.',
 };
 
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Gmail coi địa chỉ có và không có dấu chấm là một. */
+function normalizeEmail(value) {
+  const [name, domain = ''] = value.trim().toLowerCase().split('@');
+  return ['gmail.com', 'googlemail.com'].includes(domain) ? `${name.replaceAll('.', '')}@gmail.com` : `${name}@${domain}`;
+}
+
 /** Đăng nhập Google và thao tác file sao lưu trên Drive. Chỉ thấy file do chính ứng dụng tạo. */
 export class DriveManager {
-  constructor({ storage = localStorage, fetcher = (...args) => fetch(...args) } = {}) {
+  constructor({ storage = localStorage, fetcher = (...args) => fetch(...args), connectTimeout = CONNECT_TIMEOUT } = {}) {
     this.storage = storage;
     this.fetcher = fetcher;
+    this.connectTimeout = connectTimeout;
     this.token = null;
     this.expires = 0;
     this.connecting = null;
@@ -33,6 +42,9 @@ export class DriveManager {
   get ready() { return !!globalThis.google?.accounts?.oauth2; }
   get remembered() { return this.storage.getItem(KEYS.wanted) === '1'; }
   get connected() { return !!this.token && Date.now() < this.expires - EXPIRY_MARGIN; }
+
+  /** Địa chỉ Google đang dùng để sao lưu. */
+  get account() { return this.storage.getItem(KEYS.email) || ''; }
 
   get deviceId() {
     let id = this.storage.getItem(KEYS.device);
@@ -60,44 +72,70 @@ export class DriveManager {
     this.onChange();
   }
 
-  /** Phải được gọi trực tiếp từ thao tác bấm để trình duyệt không chặn cửa sổ Google. */
-  connect() {
+  /**
+   * Đăng nhập Google. Phải được gọi trực tiếp từ thao tác bấm để trình duyệt không chặn cửa sổ.
+   * `email` là tài khoản bắt buộc dùng; chuỗi rỗng nghĩa là cho chọn tài khoản bất kỳ.
+   * Phiên cũ được giữ nguyên cho đến khi đăng nhập mới thành công.
+   * Trả về true khi đây là tài khoản mới hoặc vừa bật lại, tức là Drive có thể chưa có dữ liệu.
+   */
+  connect(email = this.account) {
     if (this.connecting) return this.connecting;
+    const wanted = email.trim();
+    if (wanted && !EMAIL_PATTERN.test(wanted)) return Promise.reject(Error('Địa chỉ Google không hợp lệ.'));
     if (!this.ready) return Promise.reject(Error('Google chưa tải được. Kiểm tra Internet rồi thử lại.'));
-    const attempt = new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(Error('Google không phản hồi. Hãy thử kết nối lại.')), CONNECT_TIMEOUT);
-      const fail = code => { clearTimeout(timer); reject(Error(CONNECT_ERRORS[code] || `Không kết nối được Google (${code || 'unknown'}).`)); };
-      const email = this.storage.getItem(KEYS.email);
-      const client = google.accounts.oauth2.initTokenClient({
-        client_id: CLIENT_ID,
-        scope: SCOPE,
-        ...(this.remembered && email ? { login_hint: email } : {}),
-        callback: response => {
-          if (response.error || !response.access_token) return fail(response.error);
-          if (!google.accounts.oauth2.hasGrantedAllScopes(response, SCOPE)) return fail('access_denied');
-          clearTimeout(timer);
-          this.token = response.access_token;
-          this.expires = Date.now() + Number(response.expires_in) * 1000;
-          this.storage.setItem(KEYS.session, JSON.stringify({ token: this.token, expires: this.expires }));
-          this.storage.setItem(KEYS.wanted, '1');
-          void this.#rememberAccount();
-          return resolve();
-        },
-        error_callback: error => fail(error?.type),
-      });
-      client.requestAccessToken({ prompt: this.remembered ? '' : 'select_account' });
-    });
-    this.connecting = attempt.finally(() => { this.connecting = null; this.onChange(); });
+    this.connecting = this.#authorize(wanted).then(response => this.#accept(response, wanted))
+      .finally(() => { this.connecting = null; this.onChange(); });
     this.onChange();
     return this.connecting;
   }
 
-  /** Nhớ tài khoản để lần gia hạn sau không phải chọn lại. */
-  async #rememberAccount() {
+  /** Phản hồi đến sau khi hết giờ bị bỏ qua vì chưa có gì được ghi lại ở bước này. */
+  #authorize(email) {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(Error('Google không phản hồi. Hãy thử kết nối lại.')), this.connectTimeout);
+      const fail = code => { clearTimeout(timer); reject(Error(CONNECT_ERRORS[code] || `Không kết nối được Google (${code || 'unknown'}).`)); };
+      const client = google.accounts.oauth2.initTokenClient({
+        client_id: CLIENT_ID,
+        scope: SCOPE,
+        ...(email ? { login_hint: email } : {}),
+        callback: response => {
+          if (response.error || !response.access_token) return fail(response.error);
+          if (!google.accounts.oauth2.hasGrantedAllScopes(response, SCOPE)) return fail('access_denied');
+          clearTimeout(timer);
+          return resolve(response);
+        },
+        error_callback: error => fail(error?.type),
+      });
+      client.requestAccessToken({ prompt: email ? '' : 'select_account' });
+    });
+  }
+
+  /** Chỉ nhận phiên mới khi đúng tài khoản đã nhập, để dữ liệu không lên nhầm Drive. */
+  async #accept(response, wanted) {
+    const actual = await this.#identify(response.access_token);
+    if (wanted && normalizeEmail(actual) !== normalizeEmail(wanted)) {
+      throw Error(`Anh/chị vừa đăng nhập ${actual}, khác với địa chỉ ${wanted}. Muốn đổi tài khoản, hãy nhập địa chỉ mới trong Cài đặt.`);
+    }
+    // Bản cũ chưa ghi nhớ địa chỉ: không biết trước đó là tài khoản nào nên coi như mới.
+    const isNew = !this.remembered || !this.account || normalizeEmail(this.account) !== normalizeEmail(actual);
+    if (isNew) this.storage.removeItem(KEYS.daily);
+    this.token = response.access_token;
+    this.expires = Date.now() + Number(response.expires_in) * 1000;
+    this.storage.setItem(KEYS.session, JSON.stringify({ token: this.token, expires: this.expires }));
+    this.storage.setItem(KEYS.wanted, '1');
+    this.storage.setItem(KEYS.email, actual);
+    return isNew;
+  }
+
+  async #identify(token) {
     try {
-      const { user } = await this.#request(`${API}/about?fields=user(emailAddress)`);
-      if (this.remembered && user?.emailAddress) this.storage.setItem(KEYS.email, user.emailAddress);
-    } catch { /* Không bắt buộc: thiếu gợi ý thì Google sẽ hỏi chọn tài khoản. */ }
+      const response = await this.fetcher(`${API}/about?fields=user(emailAddress)`, {
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT), headers: { Authorization: `Bearer ${token}` },
+      });
+      const { user } = await response.json();
+      if (response.ok && user?.emailAddress) return user.emailAddress;
+    } catch { /* Báo lỗi chung bên dưới. */ }
+    throw Error('Không kiểm tra được tài khoản Google Drive. Hãy thử kết nối lại.');
   }
 
   disconnect() {

@@ -3,6 +3,7 @@ import { BillingManager, VOID_PREFIX } from '../domain/BillingManager.js';
 import { ConsumptionManager } from '../domain/ConsumptionManager.js';
 import { RENTAL_STATUS } from '../domain/RentalHistory.js';
 import { PRICE_FIELDS } from '../domain/TariffManager.js';
+import { UTILITIES, uses } from '../domain/utilities.js';
 
 export const BACKUP_FORMAT = 'HUYEN_HUNG_BACKUP';
 export const BACKUP_VERSION = 1;
@@ -18,6 +19,7 @@ const isRent = value => value === undefined || (Number.isSafeInteger(value) && v
 const isOptional = (value, check) => value === undefined || value === null || check(value);
 const isUnique = (items, key) => new Set(items.map(item => JSON.stringify(key(item)))).size === items.length;
 const isNear = (a, b, tolerance) => Math.abs(a - b) <= tolerance;
+const isFlag = value => typeof value === 'boolean';
 const isString = value => typeof value === 'string';
 
 function check(condition, detail) {
@@ -32,6 +34,7 @@ function checkOffice(office) {
   const label = `văn phòng ${isText(office.code) ? office.code : '?'}`;
   check(isText(office.id) && isText(office.code) && isText(office.name), label);
   check(['initialElectric', 'initialWater', ...PRICE_FIELDS].every(key => isAmount(office[key])) && isRent(office.rent), label);
+  check(UTILITIES.every(({ name }) => isOptional(office[`uses${name}`], isFlag)), label);
   check(isOptional(office.rentalHistory, value => Array.isArray(value) && value.every(isRentalEntry)), `${label}, lịch sử thuê`);
 }
 
@@ -40,7 +43,9 @@ function checkBill(bill) {
   check(isMonth(bill.month) && BILL_NUMBERS.every(key => isAmount(bill[key])) && isRent(bill.rent), label);
   check(typeof bill.paid === 'boolean' && isOptional(bill.paidDate, isDateKey), `${label}, thanh toán`);
   check(['reason', 'officeCode', 'officeName', 'rentalStatus', 'rentalStart'].every(key => isOptional(bill[key], isString)), label);
-  check(isOptional(bill.chargeable, value => typeof value === 'boolean'), label);
+  check(isOptional(bill.chargeable, isFlag), label);
+  check(UTILITIES.every(utility => isOptional(bill[`uses${utility.name}`], isFlag)
+    && (uses(bill, utility) || bill[`${utility.key}Used`] === 0)), `${label}, loại sử dụng`);
   check(isOptional(bill.alerts, value => Array.isArray(value) && value.every(alert => isObject(alert) && isText(alert.text))), `${label}, cảnh báo`);
   check(isOptional(bill.meters, value => isObject(value)
     && [value.electric, value.water].every(meter => isOptional(meter, isObject))), `${label}, thay đồng hồ`);

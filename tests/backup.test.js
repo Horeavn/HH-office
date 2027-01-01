@@ -1,4 +1,4 @@
-import { equal, fails, ok, test } from './harness.js';
+import { equal, fails, ok, test, wait } from './harness.js';
 import { FORM, setup } from './fixtures.js';
 import { BackupManager, LAST_DRIVE } from '../js/backup/BackupManager.js';
 import { DriveManager } from '../js/backup/DriveManager.js';
@@ -120,6 +120,56 @@ test('File trong ngày bị xóa trên Drive thì tạo lại', async () => {
   server.files.clear();
   sync.markChanged();
   equal([await sync.flush(), server.files.size], [true, 1]);
+});
+
+/** Google giả lập: `actual` là tài khoản người dùng thật sự đăng nhập. */
+async function withGoogle(run, { actual = () => 'a@gmail.com', delay = 0 } = {}) {
+  const requests = [];
+  globalThis.google = { accounts: { oauth2: {
+    hasGrantedAllScopes: () => true, revoke: () => {},
+    initTokenClient: config => ({ requestAccessToken: ({ prompt }) => {
+      requests.push([config.login_hint, prompt]);
+      setTimeout(() => config.callback({ access_token: actual(), expires_in: 3600 }), delay);
+    } }),
+  } } };
+  const storage = new MemoryStorage();
+  const drive = new DriveManager({ storage, connectTimeout: 100,
+    fetcher: async (url, { headers }) => Response.json({ user: { emailAddress: headers.Authorization.slice(7) } }) });
+  try { await run({ drive, storage, requests }); } finally { delete globalThis.google; }
+}
+
+test('Drive: nhập địa chỉ, đổi tài khoản, từ chối đăng nhập nhầm', async () => {
+  let actual = 'ten.a@gmail.com';
+  await withGoogle(async ({ drive, requests, storage }) => {
+    await fails(() => drive.connect('khong-hop-le'), /không hợp lệ/);
+    equal([await drive.connect('tena@gmail.com'), drive.account], [true, 'ten.a@gmail.com']);
+    equal(await drive.connect(), false, 'gia hạn cùng tài khoản');
+    storage.setItem('hhDriveDailyFile', '{"date":"x","id":"cũ"}');
+    await fails(() => drive.connect('b@gmail.com'), /khác với địa chỉ/);
+    equal([drive.account, drive.connected], ['ten.a@gmail.com', true], 'giữ tài khoản cũ khi đổi thất bại');
+    actual = 'b@gmail.com';
+    equal([await drive.connect('b@gmail.com'), drive.account, storage.getItem('hhDriveDailyFile')], [true, 'b@gmail.com', null]);
+    equal(await drive.connect(''), false);
+    equal(requests.at(-1), [null, 'select_account']);
+  }, { actual: () => actual });
+});
+
+test('N-2: phản hồi Google đến sau khi hết giờ bị bỏ qua', async () => {
+  await withGoogle(async ({ drive }) => {
+    await fails(() => drive.connect(''), /không phản hồi/);
+    await wait(150);
+    equal([drive.connected, drive.remembered], [false, false]);
+  }, { delay: 180 });
+});
+
+test('Sao lưu văn phòng chỉ dùng điện; từ chối cờ sai', async () => {
+  const { offices, billing, backup } = await sample();
+  const office = await offices.save({ ...FORM, code: 'B', usesWater: undefined });
+  await billing.save(office.id, '2026-01', { electric: '150', water: '' });
+  const snapshot = JSON.parse(JSON.stringify(await backup.snapshot()));
+  ok(backup.validate(snapshot), 'hợp lệ');
+  snapshot.data.bills[0].usesWater = 'x';
+  await fails(() => backup.validate(snapshot), /loại sử dụng/);
 });
 
 test('M2, M7: dọn theo ngày, tháng và chỉ trên thiết bị này', () => {

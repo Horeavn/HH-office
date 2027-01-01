@@ -7,6 +7,7 @@ import { ReportManager } from '../js/domain/ReportManager.js';
 export const FORM = {
   name: 'Khách A', initialElectric: '100', initialWater: '10', electricPrice: '3000', waterPrice: '10000',
   electricSurcharge: '10', rent: '5000000', rentalStatus: 'RENTED', rentalMonth: '2026-01',
+  usesElectric: 'on', usesWater: 'on',
 };
 
 export function setup() {

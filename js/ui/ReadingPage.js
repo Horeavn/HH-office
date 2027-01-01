@@ -1,9 +1,10 @@
 import { formatMoney, formatMonth, formatQuantity, toMonthKey } from '../core/utils.js';
 import { ConsumptionManager } from '../domain/ConsumptionManager.js';
 import { RENTAL_LABEL } from '../domain/RentalHistory.js';
+import { UTILITIES, usedUtilities, uses } from '../domain/utilities.js';
 import { $, announceSaved, el, runAction, setMessage } from './dom.js';
 
-const METERS = ['Electric', 'Water'];
+const METERS = UTILITIES.map(utility => utility.name);
 
 export class ReadingPage {
   constructor({ offices, billing, sync }) {
@@ -59,6 +60,10 @@ export class ReadingPage {
     $('oldWater').value = context.oldWater;
     $('electricInfo').textContent = `${formatMoney(context.electricPrice)}/kWh + ${context.electricSurcharge}% phụ phí`;
     $('waterInfo').textContent = `${formatMoney(context.waterPrice)}/m³`;
+    for (const utility of UTILITIES) {
+      $(`box${utility.name}`).hidden = !uses(context, utility);
+      $(`new${utility.name}`).required = uses(context, utility);
+    }
     $('rentLabel').hidden = !context.chargeable;
     this.#setInputs({ ...existing, rent: context.rent }, !!existing);
     $('saveBill').hidden = !!existing;
@@ -102,17 +107,16 @@ export class ReadingPage {
     $('reasonLabel').hidden = true;
     if (!this.context) return;
     const input = this.#input();
-    if (!this.context.existing && (!input.electric || !input.water)) {
-      box.textContent = 'Nhập đủ hai chỉ số mới để xem số tiền.';
+    if (!this.context.existing && usedUtilities(this.context).some(({ key }) => !input[key])) {
+      box.textContent = 'Nhập đủ chỉ số mới để xem số tiền.';
       return;
     }
     try {
       const bill = this.context.existing || this.billing.calculate(this.context, input);
       $('reasonLabel').hidden = !ConsumptionManager.needsReason(bill.alerts) && !bill.reason;
       const lines = [
-        [`Điện (${formatQuantity(bill.electricUsed)} kWh)`, bill.electricBase],
-        ['Phụ phí điện', bill.surcharge],
-        [`Nước (${formatQuantity(bill.waterUsed)} m³)`, bill.waterTotal],
+        ...(bill.usesElectric === false ? [] : [[`Điện (${formatQuantity(bill.electricUsed)} kWh)`, bill.electricBase], ['Phụ phí điện', bill.surcharge]]),
+        ...(bill.usesWater === false ? [] : [[`Nước (${formatQuantity(bill.waterUsed)} m³)`, bill.waterTotal]]),
         ['Tiền thuê', bill.rent],
         ['Tổng thanh toán', bill.total],
       ];
@@ -149,7 +153,8 @@ export class ReadingPage {
     await this.load();
     if (this.context && !this.context.existing) {
       // Điền lại số cũ để chỉ cần sửa chỗ sai.
-      this.#setInputs({ ...voided, rent: this.context.chargeable ? voided.rent : 0 }, false);
+      const unused = Object.fromEntries(UTILITIES.filter(utility => !uses(voided, utility)).map(({ name }) => [`new${name}`, '']));
+      this.#setInputs({ ...voided, ...unused, rent: this.context.chargeable ? voided.rent : 0 }, false);
       this.preview();
     }
     announceSaved($('billStatus'), 'Đã hủy hóa đơn. Sửa số liệu rồi bấm Lưu.', this.sync);

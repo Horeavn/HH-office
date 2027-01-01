@@ -20,6 +20,11 @@
 >
 > Đã thử nâng cấp từ V1.1.1 trên cùng hồ sơ trình duyệt: dữ liệu, công nợ, bộ nhớ offline và file sao lưu cũ đều dùng được.
 
+> **V1.3.0 (01/01/2027):** đã sửa N-1 và N-2; thêm văn phòng chỉ dùng điện hoặc chỉ dùng nước; nhập và đổi địa chỉ Google Drive trong Cài đặt. Kiểm thử 50/50 đạt, đã thử nâng cấp từ V1.2.0.
+> Kiểm toán độc lập: lần 1 FAIL (1 HIGH, 1 MEDIUM, 2 LOW, đều đã sửa), lần 2 **PASS WITH NOTES**. Còn mở, đều ở `js/domain/OfficeManager.js`:
+> - N-3 (MEDIUM): văn phòng đang tạm tắt điện hoặc nước không nhận giá mới khi "áp dụng cho tất cả". Khi bật lại phải kiểm tra và nhập lại giá.
+> - N-4 (LOW): tắt rồi bật lại loại chưa từng lập hóa đơn thì giá mới nhất thay cả giá các tháng trước mốc đã đặt.
+
 ## 1. Tóm tắt
 
 | Mã | Mức | Vấn đề | Bằng chứng | Trạng thái |

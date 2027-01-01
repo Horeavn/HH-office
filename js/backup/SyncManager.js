@@ -46,17 +46,17 @@ export class SyncManager {
     this.connect().catch(() => {});
   }
 
-  async connect() {
-    const firstTime = !this.drive.remembered;
+  async connect(email) {
+    let isNewAccount;
     try {
-      await this.drive.connect();
+      isNewAccount = await this.drive.connect(email);
       this.error = '';
     } catch (error) {
       this.error = error.message;
       throw error;
     } finally { this.#emit(); }
     // Vừa bật lại hoặc đổi tài khoản: Drive có thể chưa có gì, nên luôn gửi một bản.
-    if (firstTime && (await this.database.all('offices')).length) {
+    if (isNewAccount && (await this.database.all('offices')).length) {
       this.markChanged();
     } else void this.flush();
   }
@@ -127,6 +127,6 @@ export class SyncManager {
       if (!this.drive.connected) return { kind: 'warning', text: this.error || 'Có dữ liệu chưa lên Google Drive.', action: 'Kết nối lại và lưu' };
       return { kind: 'warning', text: `Chưa lưu được lên Drive, sẽ tự thử lại. ${this.error}`.trim() };
     }
-    return { kind: 'ok', text: 'Dữ liệu đã được lưu trên Google Drive.' };
+    return { kind: 'ok', text: `Dữ liệu đã được lưu trên Google Drive${this.drive.account ? ` (${this.drive.account})` : ''}.` };
   }
 }

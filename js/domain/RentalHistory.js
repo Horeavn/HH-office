@@ -3,7 +3,7 @@ import { isMonth } from '../core/utils.js';
 export const RENTAL_STATUS = Object.freeze({ RENTED: 'RENTED', VACANT: 'VACANT', UNKNOWN: 'UNKNOWN' });
 export const RENTAL_LABEL = Object.freeze({ RENTED: 'Đang cho thuê', VACANT: 'Đang trống', UNKNOWN: 'Chưa xác định' });
 
-/** Lịch sử thuê của một văn phòng: danh sách {month, status, newTenant?, sameTenant?}. */
+/** Lịch sử thuê của một văn phòng: danh sách {month, status, newTenant?, sameTenant?, afterNewTenant?}. */
 export class RentalHistory {
   static entries(office) {
     const history = Array.isArray(office?.rentalHistory) ? office.rentalHistory : [];
@@ -54,15 +54,26 @@ export class RentalHistory {
     }
     if (hasBillFrom(month)) throw Error('Tháng hiệu lực phải sau kỳ đã lưu.');
     if (last && month < last.month) throw Error('Không thể đổi trạng thái về kỳ trước.');
+    // Nhớ rằng mốc trống này thay cho một khách mới, để "khách cũ quay lại" không nhầm sang khách trước nữa.
+    const replacesNewTenant = last?.month === month && last.status === RENTAL_STATUS.RENTED
+      && !last.sameTenant && (last.newTenant || history.length > 1);
     if (last?.month === month) history.pop();
     const fromVacant = status === RENTAL_STATUS.RENTED && last?.status === RENTAL_STATUS.VACANT;
+    if (fromVacant && sameTenant && last.afterNewTenant) {
+      history.push({ month, status, newTenant: true });
+      return history;
+    }
     if (fromVacant && sameTenant) {
       // Cùng tháng với lúc báo trống: coi như chưa từng trống.
       if (history.at(-1)?.status !== RENTAL_STATUS.RENTED) history.push({ month, status, sameTenant: true });
       return history;
     }
     // Từ trống sang cho thuê mặc định là khách mới, để không chuyển nhầm nợ.
-    history.push({ month, status, ...(newTenant || fromVacant ? { newTenant: true } : {}) });
+    history.push({
+      month, status,
+      ...(newTenant || fromVacant ? { newTenant: true } : {}),
+      ...(status === RENTAL_STATUS.VACANT && replacesNewTenant ? { afterNewTenant: true } : {}),
+    });
     return history;
   }
 }

@@ -2,6 +2,7 @@ import { addMonths, isMonth, parseNonNegative, parseRent, toMonthKey } from '../
 import { ConsumptionManager } from './ConsumptionManager.js';
 import { RENTAL_STATUS, RentalHistory } from './RentalHistory.js';
 import { TariffManager } from './TariffManager.js';
+import { UTILITIES, uses } from './utilities.js';
 
 const STORES = ['offices', 'bills', 'tariffs'];
 export const VOID_PREFIX = 'voidedBill:';
@@ -23,10 +24,15 @@ export class BillingManager {
 
     const rental = RentalHistory.at(office, month);
     const vacant = rental.status === RENTAL_STATUS.VACANT;
+    // Kỳ không dùng thì bỏ qua, nên dùng lại sau này vẫn nối đúng chỉ số cuối cùng.
+    const [oldElectric, oldWater] = UTILITIES.map(utility => bills.filter(bill => bill.month < month && uses(bill, utility))
+      .at(-1)?.[`new${utility.name}`] ?? office[`initial${utility.name}`]);
     const source = existing || {
       ...TariffManager.at(office, await tx.all('tariffs'), month),
-      oldElectric: previous?.newElectric ?? office.initialElectric,
-      oldWater: previous?.newWater ?? office.initialWater,
+      oldElectric,
+      oldWater,
+      usesElectric: office.usesElectric,
+      usesWater: office.usesWater,
       rent: vacant ? 0 : office.rent,
       rentalStatus: rental.status,
       rentalStart: rental.month,
@@ -41,6 +47,8 @@ export class BillingManager {
       rentalStatus: source.rentalStatus ?? RENTAL_STATUS.UNKNOWN,
       rentalStart: source.rentalStart ?? '',
       chargeable: source.chargeable !== false,
+      usesElectric: source.usesElectric !== false,
+      usesWater: source.usesWater !== false,
       rent: source.rent ?? 0,
       oldElectric: source.oldElectric,
       oldWater: source.oldWater,
@@ -64,15 +72,21 @@ export class BillingManager {
 
   /** Tính hóa đơn, không ghi dữ liệu. Phòng trống chỉ ghi chỉ số, không phát sinh tiền. */
   calculate(context, { electric, water, rent = context.rent, meters = {}, reason = '' }) {
-    const newElectric = parseNonNegative(electric, 'Nhập đủ hai chỉ số mới, là số không âm.');
-    const newWater = parseNonNegative(water, 'Nhập đủ hai chỉ số mới, là số không âm.');
-    const electricUsed = ConsumptionManager.used(context.oldElectric, newElectric, meters.electric);
-    const waterUsed = ConsumptionManager.used(context.oldWater, newWater, meters.water);
+    const changes = {};
+    const read = (utility, value) => {
+      const old = context[`old${utility.name}`];
+      if (!uses(context, utility)) return [old, 0];
+      const reading = parseNonNegative(value, `Nhập chỉ số ${utility.label.toLowerCase()} mới, là số không âm.`);
+      if (meters[utility.key]) changes[utility.key] = meters[utility.key];
+      return [reading, ConsumptionManager.used(old, reading, meters[utility.key])];
+    };
+    const [newElectric, electricUsed] = read(UTILITIES[0], electric);
+    const [newWater, waterUsed] = read(UTILITIES[1], water);
     const amounts = BillingManager.amounts({ ...context, electricUsed, waterUsed, rent: context.chargeable ? parseRent(rent) : 0 });
     if (!Number.isSafeInteger(amounts.total)) throw Error('Số tiền vượt giới hạn.');
     const { existing, history, canVoid, ...fields } = context;
     return {
-      ...fields, meters, newElectric, newWater, electricUsed, waterUsed, ...amounts,
+      ...fields, meters: changes, newElectric, newWater, electricUsed, waterUsed, ...amounts,
       alerts: ConsumptionManager.alerts(context, { electricUsed, waterUsed }),
       reason: String(reason).trim(), paid: false, paidDate: null, createdAt: new Date().toISOString(),
     };

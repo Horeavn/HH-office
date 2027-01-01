@@ -1,7 +1,7 @@
 import { RENTAL_STATUS } from './RentalHistory.js';
 import { parseNonNegative } from '../core/utils.js';
+import { usedUtilities, uses } from './utilities.js';
 
-const LABEL = { electric: 'Điện', water: 'Nước' };
 const METER_ERROR = 'Kiểm tra chỉ số thay đồng hồ: cuối đồng hồ cũ phải ≥ chỉ số kỳ trước; đầu đồng hồ mới phải ≥ 0 và không vượt chỉ số hiện tại.';
 
 export class ConsumptionManager {
@@ -20,21 +20,23 @@ export class ConsumptionManager {
   /** Cảnh báo so với trung bình ba kỳ gần nhất của cùng đợt thuê. */
   static alerts(context, usage) {
     if (context.rentalStatus === RENTAL_STATUS.VACANT) {
-      return Object.keys(LABEL).filter(key => usage[`${key}Used`] > 0)
-        .map(key => ({ level: 'info', text: `${LABEL[key]}: phòng trống nhưng vẫn có tiêu thụ` }));
+      return usedUtilities(context).filter(({ key }) => usage[`${key}Used`] > 0)
+        .map(({ label }) => ({ level: 'info', text: `${label}: phòng trống nhưng vẫn có tiêu thụ` }));
     }
     if (context.rentalStatus !== RENTAL_STATUS.RENTED) return [];
-    const history = context.history
-      .filter(bill => bill.rentalStatus === RENTAL_STATUS.RENTED && bill.rentalStart === context.rentalStart).slice(-3);
-    return Object.keys(LABEL).flatMap(key => {
-      const field = `${key}Used`;
+    const tenancy = context.history
+      .filter(bill => bill.rentalStatus === RENTAL_STATUS.RENTED && bill.rentalStart === context.rentalStart);
+    return usedUtilities(context).flatMap(utility => {
+      const { label } = utility;
+      const field = `${utility.key}Used`;
+      const history = tenancy.filter(bill => uses(bill, utility)).slice(-3);
       const average = history.length === 3 ? history.reduce((sum, bill) => sum + bill[field], 0) / 3 : 0;
       const change = average > 0 ? (usage[field] - average) / average : null;
       if (usage[field] === 0 || (change !== null && change <= -0.5)) {
-        return [{ level: 'red', text: `${LABEL[key]}: tiêu thụ bằng 0 hoặc giảm mạnh` }];
+        return [{ level: 'red', text: `${label}: tiêu thụ bằng 0 hoặc giảm mạnh` }];
       }
       if (change !== null && (change <= -0.3 || change >= 0.5)) {
-        return [{ level: 'orange', text: `${LABEL[key]}: biến động ${Math.round(change * 100)}%` }];
+        return [{ level: 'orange', text: `${label}: biến động ${Math.round(change * 100)}%` }];
       }
       return [];
     });

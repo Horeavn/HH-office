@@ -28,7 +28,7 @@ test('Chặn trùng kỳ, cách kỳ, chỉ số lùi và kỳ quá xa', async (
   await fails(() => billing.save(office.id, '2026-01', reading(160, 16)), /đã có hóa đơn/);
   await fails(() => billing.save(office.id, '2026-03', reading(160, 16)), /2026-02/);
   await fails(() => billing.save(office.id, '2026-02', reading(140, 16)), /nhỏ hơn/);
-  await fails(() => billing.save(office.id, '2026-02', reading('', 16)), /Nhập đủ/);
+  await fails(() => billing.save(office.id, '2026-02', reading('', 16)), /Nhập chỉ số điện/);
   const next = addMonths(toMonthKey(), 1);
   const other = await offices.save({ ...FORM, code: 'B' });
   equal((await billing.save(other.id, next, reading(150, 15))).month, next);
@@ -181,6 +181,84 @@ test('Kiểm toán M-2: từ trống sang cho thuê mặc định là khách m�
   equal(key({ status: 'RENTED', month: '2026-03' }, '2026-03'), 'tenant:2026-03');
   equal(key({ status: 'RENTED', month: '2026-05' }, '2026-05'), 'tenant:2026-05');
   equal(key({ status: 'RENTED', month: '2026-05', sameTenant: true }, '2026-05'), 'tenant:');
+});
+
+test('N-1: khách mới đổi nhầm sang trống rồi đổi lại không bị gộp với khách trước', () => {
+  const start = { rentalHistory: [{ month: '2026-01', status: 'RENTED' }, { month: '2026-03', status: 'RENTED', newTenant: true }] };
+  const vacant = { rentalHistory: RentalHistory.change(start, { status: 'VACANT', month: '2026-03' }, ['2026-02']) };
+  for (const month of ['2026-03', '2026-05']) {
+    const rentalHistory = RentalHistory.change(vacant, { status: 'RENTED', month, sameTenant: true }, ['2026-02']);
+    equal(RentalHistory.tenancyKey({ rentalHistory }, month), `tenant:${month}`);
+  }
+});
+
+test('Chỉ dùng điện: không cần chỉ số nước, không tính tiền và không cảnh báo nước', async () => {
+  const { offices, billing } = setup();
+  const office = await offices.save({ ...FORM, code: 'A', usesWater: undefined, initialWater: '0', waterPrice: '0' });
+  const bill = await billing.save(office.id, '2026-01', reading(150, ''));
+  equal([bill.waterUsed, bill.waterTotal, bill.total, bill.alerts], [0, 0, 5165000, []]);
+  await fails(() => billing.save(office.id, '2026-02', reading('', '')), /chỉ số điện/);
+});
+
+test('Chỉ dùng nước', async () => {
+  const { offices, billing } = setup();
+  const office = await offices.save({ ...FORM, code: 'A', usesElectric: undefined });
+  const bill = await billing.save(office.id, '2026-01', reading('', 15));
+  equal([bill.electricTotal, bill.waterTotal, bill.total], [0, 50000, 5050000]);
+  await fails(() => offices.save({ ...FORM, code: 'B', usesElectric: undefined, usesWater: undefined }), /ít nhất một/);
+});
+
+test('Bật nước sau này: nhập được chỉ số ban đầu thật; tắt rồi bật lại nối đúng chỉ số', async () => {
+  const { offices, billing } = setup();
+  const off = { ...FORM, code: 'A', usesWater: undefined, initialWater: '0', waterPrice: '0' };
+  const on = { ...FORM, code: 'A', initialWater: '500', waterPrice: '10000' };
+  const office = await offices.save(off);
+  await billing.save(office.id, '2026-01', reading(150, ''));
+  await offices.save({ ...on, priceMonth: '2026-02' }, office.id);
+  const second = await billing.save(office.id, '2026-02', reading(200, 505));
+  equal([second.oldWater, second.waterTotal], [500, 50000]);
+  await fails(() => offices.save({ ...on, initialWater: '1' }, office.id), /chỉ số ban đầu/);
+  await offices.save({ ...on, usesWater: undefined }, office.id);
+  await billing.save(office.id, '2026-03', reading(250, ''));
+  await offices.save(on, office.id);
+  equal((await billing.context(office.id, '2026-04')).oldWater, 505);
+});
+
+test('Kiểm toán V1.3.0 H-1: bật nước sau này thì mọi kỳ chưa lập đều có giá nước', async () => {
+  const { offices, billing } = setup();
+  const off = { ...FORM, code: 'A', usesWater: undefined, initialWater: '0', waterPrice: '0' };
+  const office = await offices.save(off);
+  await billing.save(office.id, '2026-01', reading(150, ''));
+  await offices.save({ ...off, electricPrice: '3500', priceMonth: '2026-06' }, office.id);
+  const on = { ...FORM, code: 'A', electricPrice: '3500', initialWater: '500', waterPrice: '10000' };
+  await offices.save(on, office.id);
+  const second = await billing.save(office.id, '2026-02', reading(200, 505));
+  equal([second.electricPrice, second.waterTotal], [3000, 50000]);
+  await offices.save({ ...on, waterPrice: '12000', priceMonth: '2026-08' }, office.id);
+  equal((await billing.context(office.id, '2026-03')).waterPrice, 10000);
+});
+
+test('Kiểm toán V1.3.0 M-1: nơi không dùng điện không chặn đổi giá điện cho tất cả', async () => {
+  const { database, offices, billing } = setup();
+  const a = await offices.save({ ...FORM, code: 'A', usesWater: undefined });
+  const b = await offices.save({ ...FORM, code: 'B', usesElectric: undefined });
+  for (const [month, water] of [['2026-01', 15], ['2026-02', 20]]) await billing.save(b.id, month, reading('', water));
+  await offices.save({ ...FORM, code: 'A', usesWater: undefined, electricPrice: '3500', priceForAll: 'on', priceMonth: '2026-02' }, a.id);
+  equal((await database.all('tariffs')).map(item => item.officeId), [a.id]);
+});
+
+test('Áp dụng giá cho tất cả từ nơi chỉ dùng điện không làm đổi giá nước nơi khác', async () => {
+  const { offices, billing } = setup();
+  const a = await offices.save({ ...FORM, code: 'A', usesWater: undefined, waterPrice: '0' });
+  const b = await offices.save({ ...FORM, code: 'B' });
+  await billing.save(b.id, '2026-01', reading(150, 15));
+  await offices.save({ ...FORM, code: 'B', waterPrice: '12000', priceMonth: '2026-04' }, b.id);
+  await offices.save({ ...FORM, code: 'A', usesWater: undefined, waterPrice: '0', electricPrice: '3500', priceForAll: 'on', priceMonth: '2026-02' }, a.id);
+  const at = async month => { const c = await billing.context(b.id, month); return [c.electricPrice, c.waterPrice]; };
+  equal(await at('2026-02'), [3500, 10000]);
+  await billing.save(b.id, '2026-02', reading(200, 20));
+  await billing.save(b.id, '2026-03', reading(250, 25));
+  equal(await at('2026-04'), [3500, 12000]);
 });
 
 test('Thay đồng hồ', async () => {

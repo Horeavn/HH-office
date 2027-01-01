@@ -51,9 +51,11 @@ export class ReportPage {
       ...(bill.reason ? [line(`Lý do: ${bill.reason}`)] : []),
       ...Object.entries(bill.meters || {}).filter(([, meter]) => meter)
         .map(([key, meter]) => line(`Thay đồng hồ ${key === 'electric' ? 'điện' : 'nước'}: cuối cũ ${meter.end}, đầu mới ${meter.start}`)),
-      line(`Điện: ${bill.oldElectric} → ${bill.newElectric} kWh | ${formatMoney(bill.electricTotal)}`),
-      line(`Trong đó phụ phí điện: ${formatMoney(bill.surcharge)}`),
-      line(`Nước: ${bill.oldWater} → ${bill.newWater} m³ | ${formatMoney(bill.waterTotal)}`),
+      ...(bill.usesElectric === false ? [line('Không dùng điện')] : [
+        line(`Điện: ${bill.oldElectric} → ${bill.newElectric} kWh | ${formatMoney(bill.electricTotal)}`),
+        line(`Trong đó phụ phí điện: ${formatMoney(bill.surcharge)}`)]),
+      bill.usesWater === false ? line('Không dùng nước')
+        : line(`Nước: ${bill.oldWater} → ${bill.newWater} m³ | ${formatMoney(bill.waterTotal)}`),
     ];
     if (bill.chargeable === false) return [...nodes, line('Phòng trống: chỉ ghi chỉ số, không tính tiền.')];
     return [...nodes,

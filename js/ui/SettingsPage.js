@@ -8,7 +8,8 @@ export class SettingsPage {
     this.busy = false;
     $('backupExport').onclick = () => this.#run('backupStatus', () => this.#export());
     $('backupRestore').onclick = () => this.#run('backupStatus', () => this.#restoreFile());
-    $('driveConnect').onclick = () => this.#run('driveStatus', async () => { await sync.connect(); return this.#listFiles(); });
+    $('driveConnect').onclick = () => this.#run('driveStatus', () => this.#connect());
+    $('driveEmail').oninput = () => this.#renderDrive();
     $('driveUpload').onclick = () => this.#run('driveStatus', async () => {
       await sync.uploadManual();
       await this.#listFiles();
@@ -59,16 +60,24 @@ export class SettingsPage {
   }
 
   #renderDrive() {
-    const { connected, remembered, connecting } = this.drive;
+    const { connected, remembered, connecting, account } = this.drive;
     const locked = this.busy || this.sync.working || !!connecting;
     $('driveConnection').textContent = connected ? 'Đang kết nối. Mọi thay đổi sẽ tự lưu lên Drive.'
       : remembered ? 'Đã bật tự động lưu. Phiên Google sẽ được gia hạn khi bấm Lưu hoặc Kết nối lại.' : 'Chưa kết nối Google Drive.';
-    $('driveConnect').textContent = remembered ? 'Kết nối lại Google Drive' : 'Kết nối Google Drive';
-    $('driveConnect').hidden = connected;
-    $('driveConnect').disabled = locked;
+    if (this.shownAccount !== account) { $('driveEmail').value = account; this.shownAccount = account; }
+    const changed = remembered && $('driveEmail').value.trim().toLowerCase() !== account.toLowerCase();
+    $('driveConnect').textContent = changed ? 'Đổi sang tài khoản này' : remembered ? 'Kết nối lại Google Drive' : 'Đăng nhập Google Drive';
+    $('driveConnect').hidden = connected && !changed;
+    $('driveEmail').disabled = $('driveConnect').disabled = locked;
     $('driveDisconnect').disabled = locked || !remembered;
     for (const id of ['driveUpload', 'driveList', 'driveFiles']) $(id).disabled = locked || !connected;
     $('driveRestore').disabled = locked || !connected || !$('driveFiles').value;
+  }
+
+  async #connect() {
+    await this.sync.connect($('driveEmail').value);
+    $('driveEmail').value = this.drive.account;
+    return `Đang dùng ${this.drive.account}. ${await this.#listFiles()}`;
   }
 
   async #listFiles() {

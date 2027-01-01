@@ -9,7 +9,7 @@ const $ = id => frame.contentDocument.getElementById(id);
 const page = id => frame.contentDocument.querySelector(`[data-page=${id}]`).click();
 const text = id => $(id).textContent;
 const digits = value => value.replace(/\D/g, '');
-const drive = { files: new Map(), popups: 0 };
+const drive = { files: new Map(), popups: 0, account: 'test@example.com' };
 const month = addMonths(toMonthKey(), -1);
 const violations = [];
 
@@ -30,7 +30,7 @@ async function open() {
   } } };
   view.fetch = async (url, { method = 'GET', body } = {}) => {
     const path = new URL(url).pathname;
-    if (path.endsWith('/about')) return Response.json({ user: { emailAddress: 'test@example.com' } });
+    if (path.endsWith('/about')) return Response.json({ user: { emailAddress: drive.account } });
     const id = path.split('/files/')[1] || 'auto-1';
     if (method === 'GET' && path.includes('/files/')) return Response.json(JSON.parse(drive.files.get(id).match(/\{"format".*\}(?=\r\n)/)[0]));
     if (method === 'GET') return Response.json({ files: [...drive.files.keys()].map(key => ({ id: key, name: key, createdTime: new Date().toISOString(), modifiedTime: new Date().toISOString(), appProperties: { hhAuto: '1' } })) });
@@ -122,6 +122,70 @@ test('Kiểm toán M-1: ngắt rồi kết nối lại thì gửi dữ liệu l�
   equal($('syncBanner').dataset.kind, 'warning');
   $('syncAction').click();
   await until(() => drive.files.size === 1, 'dữ liệu lên tài khoản mới');
+});
+
+test('Giao diện: nhập địa chỉ khác để đổi tài khoản Drive', async () => {
+  page('settings');
+  await until(() => $('driveEmail').value === 'test@example.com' && !$('driveEmail').disabled, 'địa chỉ hiện tại');
+  ok($('driveConnect').hidden, 'đang kết nối thì ẩn nút');
+  $('driveEmail').value = 'moi@example.com'; $('driveEmail').oninput();
+  ok(!$('driveConnect').hidden, 'hiện nút đổi tài khoản');
+  $('driveConnect').click();
+  await until(() => /khác với địa chỉ/.test(text('driveStatus')), 'từ chối đăng nhập nhầm');
+  equal($('driveEmail').value, 'moi@example.com');
+  drive.account = 'moi@example.com';
+  drive.files.clear();
+  await until(() => !$('driveConnect').disabled, 'nút đổi tài khoản');
+  $('driveConnect').click();
+  await until(() => /Đang dùng moi@example.com/.test(text('driveStatus')), text('driveStatus'));
+  await until(() => drive.files.size === 1 && /moi@example.com/.test(text('syncText')), 'dữ liệu lên tài khoản mới');
+});
+
+test('Giao diện: văn phòng chỉ dùng điện', async () => {
+  page('catalog');
+  $('add').click();
+  const { elements } = $('officeForm');
+  for (const [name, value] of Object.entries({ code: 'p102', name: 'Kho', initialElectric: 0, electricPrice: 3000 })) elements[name].value = value;
+  elements.waterPrice.value = -5;
+  elements.usesWater.click();
+  ok(elements.waterPrice.closest('label').hidden, 'ẩn giá nước');
+  $('officeForm').requestSubmit();
+  await until(() => /Chỉ dùng điện/.test(text('offices')), 'danh mục ghi chỉ dùng điện');
+  page('reading');
+  await until(() => $('billOffice').options.length === 3, 'hai văn phòng');
+  $('billMonth').value = month;
+  $('billOffice').selectedIndex = 2;
+  $('billOffice').onchange();
+  await until(() => !$('readingFields').hidden, 'form');
+  ok($('boxWater').hidden, 'ẩn phần nước');
+  $('newElectric').value = 10; $('newElectric').oninput();
+  $('saveBill').click();
+  await until(() => /Đã lưu hóa đơn/.test(text('billStatus')), text('billStatus'));
+  $('billOffice').selectedIndex = 1;
+  $('billOffice').onchange();
+  await until(() => !$('readingFields').hidden && !$('boxWater').hidden, 'nơi dùng cả hai vẫn hiện nước');
+});
+
+test('Giao diện: bật nước rồi hủy hóa đơn cũ thì ô nước để trống', async () => {
+  page('catalog');
+  const card = () => [...$('offices').querySelectorAll('.office')].find(item => /P102/.test(item.textContent));
+  await until(card, 'P102');
+  card().click();
+  const { elements } = $('officeForm');
+  elements.usesWater.click();
+  equal([elements.waterPrice.value, elements.initialWater.value, elements.initialWater.readOnly], ['', '', false]);
+  elements.waterPrice.value = 10000; elements.waterPrice.oninput();
+  elements.initialWater.value = 500;
+  equal(elements.priceMonth.value, '');
+  $('officeForm').requestSubmit();
+  await until(() => card() && !/Chỉ dùng/.test(card().textContent), 'P102 dùng cả hai');
+  page('reading');
+  await wait(300);
+  $('billOffice').selectedIndex = 2; $('billOffice').onchange();
+  await until(() => !$('voidBox').hidden && !$('readingFields').hidden, 'nút hủy');
+  $('voidReason').value = 'nhập lại'; $('voidBill').click();
+  await until(() => !$('saveBill').hidden && !$('boxWater').hidden, 'nhập lại');
+  equal([$('newElectric').value, $('newWater').value, $('oldWater').value], ['10', '', '500']);
 });
 
 test('Giao diện: đổi giá tự gợi ý tháng; mở form không đổi gì thì giữ giá', async () => {

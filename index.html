@@ -54,31 +54,33 @@
             <label>Kỳ tháng<input id="billMonth" type="month" required></label>
             <label>Văn phòng<select id="billOffice" required></select></label>
             <div id="readingFields" hidden>
-              <h3 class="electric">Điện</h3>
-              <div class="fields">
-                <label>Chỉ số cũ<input id="oldElectric" readonly></label>
-                <label>Chỉ số mới<input id="newElectric" type="number" min="0" step="any" required></label>
-              </div>
-              <p id="electricInfo"></p>
-              <h3 class="water">Nước</h3>
-              <div class="fields">
-                <label>Chỉ số cũ<input id="oldWater" readonly></label>
-                <label>Chỉ số mới<input id="newWater" type="number" min="0" step="any" required></label>
-              </div>
-              <p id="waterInfo"></p>
-              <label id="rentLabel">Tiền thuê tháng này (đ, không bắt buộc)<input id="billRent" type="number" min="0" step="1"></label>
-              <div id="meterOptions">
+              <div id="boxElectric">
+                <h3 class="electric">Điện</h3>
+                <div class="fields">
+                  <label>Chỉ số cũ<input id="oldElectric" readonly></label>
+                  <label>Chỉ số mới<input id="newElectric" type="number" min="0" step="any" required></label>
+                </div>
+                <p id="electricInfo"></p>
                 <label class="check"><input type="checkbox" id="replaceElectric"> Thay đồng hồ điện</label>
                 <div id="meterElectric" hidden>
                   <label>Chỉ số cuối đồng hồ cũ<input id="endElectric" type="number" min="0" step="any"></label>
                   <label>Chỉ số đầu đồng hồ mới<input id="startElectric" type="number" min="0" step="any"></label>
                 </div>
+              </div>
+              <div id="boxWater">
+                <h3 class="water">Nước</h3>
+                <div class="fields">
+                  <label>Chỉ số cũ<input id="oldWater" readonly></label>
+                  <label>Chỉ số mới<input id="newWater" type="number" min="0" step="any" required></label>
+                </div>
+                <p id="waterInfo"></p>
                 <label class="check"><input type="checkbox" id="replaceWater"> Thay đồng hồ nước</label>
                 <div id="meterWater" hidden>
                   <label>Chỉ số cuối đồng hồ cũ<input id="endWater" type="number" min="0" step="any"></label>
                   <label>Chỉ số đầu đồng hồ mới<input id="startWater" type="number" min="0" step="any"></label>
                 </div>
               </div>
+              <label id="rentLabel">Tiền thuê tháng này (đ, không bắt buộc)<input id="billRent" type="number" min="0" step="1"></label>
               <p id="rentalInfo"></p>
               <label id="reasonLabel" hidden>Lý do bất thường<input id="alertReason"></label>
               <div id="billPreview" class="billpreview">
@@ -160,7 +162,9 @@
           <p id="driveLast"></p>
           <p id="driveConnection" role="status"></p>
           <p>Drive dùng để sao lưu, không đồng bộ giữa các máy. Chỉ nên nhập liệu trên một máy.</p>
-          <button id="driveConnect">Kết nối Google Drive</button>
+          <label>Địa chỉ Google dùng để lưu<input id="driveEmail" type="email" autocomplete="email" placeholder="ten@gmail.com"></label>
+          <p>Mật khẩu chỉ nhập trong cửa sổ của Google. Để trống nếu muốn chọn từ danh sách tài khoản.</p>
+          <button id="driveConnect">Đăng nhập Google Drive</button>
           <button id="driveUpload" disabled>Tạo thêm một bản sao lưu</button>
           <button id="driveList" class="secondary" disabled>Danh sách bản sao lưu</button>
           <label>Chọn bản sao lưu<select id="driveFiles" disabled></select></label>
@@ -181,6 +185,8 @@
           <h2 id="editorTitle">Thêm văn phòng</h2>
           <label>Mã văn phòng<input name="code" required maxlength="30"></label>
           <label>Tên văn phòng<input name="name" required maxlength="120"></label>
+          <label class="check"><input name="usesElectric" type="checkbox" checked> Dùng điện</label>
+          <label class="check"><input name="usesWater" type="checkbox" checked> Dùng nước</label>
           <div class="fields">
             <label>Chỉ số điện ban đầu (kWh)<input name="initialElectric" type="number" min="0" step="any" required></label>
             <label>Chỉ số nước ban đầu (m³)<input name="initialWater" type="number" min="0" step="any" required></label>

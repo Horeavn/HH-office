@@ -1,9 +1,12 @@
 import { addMonths, formatMoney, formatMonth, toMonthKey } from '../core/utils.js';
 import { RENTAL_LABEL, RENTAL_STATUS, RentalHistory } from '../domain/RentalHistory.js';
 import { PRICE_FIELDS, TariffManager } from '../domain/TariffManager.js';
+import { UTILITIES, usedUtilities, uses } from '../domain/utilities.js';
 import { $, announceSaved, el, runAction, setMessage } from './dom.js';
 
-const priceText = price => `Điện ${formatMoney(price.electricPrice)} + ${price.electricSurcharge}% · Nước ${formatMoney(price.waterPrice)}`;
+const priceText = (office, price) => usedUtilities(office).map(({ key }) => key === 'electric'
+  ? `Điện ${formatMoney(price.electricPrice)} + ${price.electricSurcharge}%` : `Nước ${formatMoney(price.waterPrice)}`).join(' · ');
+const usageText = office => usedUtilities(office).length === UTILITIES.length ? '' : ` · Chỉ dùng ${usedUtilities(office)[0].label.toLowerCase()}`;
 
 export class CatalogPage {
   constructor({ offices, sync, onChange }) {
@@ -16,7 +19,8 @@ export class CatalogPage {
     $('search').oninput = () => this.render();
     const { elements } = this.form;
     elements.priceForAll.onchange = () => { this.#togglePriceMonth(); this.#suggestPriceMonth(); };
-    for (const name of PRICE_FIELDS) elements[name].oninput = () => this.#suggestPriceMonth();
+    for (const name of PRICE_FIELDS) elements[name].oninput = () => this.#suggestPriceMonth(name);
+    for (const utility of UTILITIES) elements[`uses${utility.name}`].onchange = () => this.#toggleUtility(utility, true);
     elements.rentalStatus.onchange = () => this.#toggleSameTenant();
     this.form.onsubmit = event => { event.preventDefault(); void this.#save(); };
   }
@@ -40,9 +44,9 @@ export class CatalogPage {
     const upcoming = tariffs.filter(tariff => tariff.effectiveMonth > month);
     return el('button', { type: 'button', className: 'office', onclick: () => this.openEditor(item) },
       el('strong', { textContent: `${office.code} · ${office.name}` }),
-      el('small', { textContent: priceText(TariffManager.at(office, tariffs, month)) }),
-      ...upcoming.map(tariff => el('small', { textContent: `Từ ${formatMonth(tariff.effectiveMonth)}: ${priceText(tariff)}` })),
-      el('small', { textContent: RENTAL_LABEL[RentalHistory.at(office, month).status] }));
+      el('small', { textContent: priceText(office, TariffManager.at(office, tariffs, month)) }),
+      ...upcoming.map(tariff => el('small', { textContent: `Từ ${formatMonth(tariff.effectiveMonth)}: ${priceText(office, tariff)}` })),
+      el('small', { textContent: RENTAL_LABEL[RentalHistory.at(office, month).status] + usageText(office) }));
   }
 
   openEditor(item = null) {
@@ -58,9 +62,13 @@ export class CatalogPage {
       elements.rent.value = item.office.rent || '';
       const latest = TariffManager.latest(item.office, item.tariffs);
       for (const name of PRICE_FIELDS) elements[name].value = latest[name];
+      for (const utility of UTILITIES) elements[`uses${utility.name}`].checked = uses(item.office, utility);
     }
     const lastBill = billMonths.at(-1);
-    elements.initialElectric.readOnly = elements.initialWater.readOnly = !!lastBill;
+    for (const utility of UTILITIES) {
+      elements[`initial${utility.name}`].readOnly = !!item?.locked.includes(utility.name);
+      this.#toggleUtility(utility);
+    }
     elements.rentalStatus.querySelector(`[value=${RENTAL_STATUS.UNKNOWN}]`).disabled = !!last;
     elements.rentalStatus.value = last?.status || RENTAL_STATUS.UNKNOWN;
     elements.rentalMonth.value = last?.month || (lastBill ? addMonths(lastBill, 1) : toMonthKey());
@@ -69,17 +77,35 @@ export class CatalogPage {
     $('editor').showModal();
   }
 
+  /** Loại không dùng thì ẩn và điền 0; bật lại thì bắt nhập số thật thay vì để 0. */
+  #toggleUtility({ name, prices }, byUser = false) {
+    const { elements } = this.form;
+    const enabled = elements[`uses${name}`].checked;
+    for (const field of [`initial${name}`, ...prices]) {
+      const input = elements[field];
+      input.closest('label').hidden = !enabled;
+      if (!enabled && !input.validity.valid) input.value = '0';
+      if (enabled && byUser && input.value === '0' && !input.readOnly && field !== 'electricSurcharge') input.value = '';
+    }
+  }
+
   #togglePriceMonth() {
     const { billMonths = [], tariffs = [] } = this.editing || {};
     $('priceMonthLabel').hidden = !billMonths.length && !tariffs.length && !this.form.elements.priceForAll.checked;
   }
 
   /** Chỉ điền tháng khi người dùng thật sự đổi giá; để trống nghĩa là giữ nguyên giá. */
-  #suggestPriceMonth() {
+  #suggestPriceMonth(field) {
+    // Giá của loại vừa bật là giá gốc, không cần tháng áp dụng.
+    if (field && this.#isStarting(UTILITIES.find(utility => utility.prices.includes(field)))) return;
     const { priceMonth, priceForAll } = this.form.elements;
     if ($('priceMonthLabel').hidden) { priceMonth.value = ''; return; }
     const billMonths = priceForAll.checked ? this.items.flatMap(item => item.billMonths) : this.editing.billMonths;
     priceMonth.value ||= TariffManager.suggestMonth(billMonths);
+  }
+
+  #isStarting(utility) {
+    return !!this.editing && !uses(this.editing.office, utility) && !this.editing.locked.includes(utility.name);
   }
 
   #toggleSameTenant() {
@@ -92,10 +118,12 @@ export class CatalogPage {
   /** Hỏi lại khi giá mới sẽ thay các mốc giá đã đặt trước đó. */
   #confirmPrices({ priceMonth, priceForAll }) {
     if (!priceMonth) return true;
-    const targets = priceForAll ? this.items : [this.editing].filter(Boolean);
+    const fields = TariffManager.fieldsFor(Object.fromEntries(UTILITIES.map(({ name }) => [`uses${name}`, this.form.elements[`uses${name}`].checked])));
+    const targets = (priceForAll ? this.items : [this.editing].filter(Boolean))
+      .filter(({ office }) => TariffManager.applicable(office, fields).length);
     const replaced = targets.flatMap(({ office, tariffs }) => TariffManager.from(tariffs, office.id, priceMonth)
-      .map(tariff => `${office.code}: từ ${formatMonth(tariff.effectiveMonth)}, ${priceText(tariff)}`));
-    return !replaced.length || confirm(`Giá mới áp dụng từ ${formatMonth(priceMonth)} sẽ thay các mốc giá đã đặt:\n${replaced.join('\n')}\n\nTiếp tục?`);
+      .map(tariff => `${office.code}: từ ${formatMonth(tariff.effectiveMonth)}, ${priceText(office, tariff)}`));
+    return !replaced.length || confirm(`Giá mới áp dụng từ ${formatMonth(priceMonth)} sẽ thay đổi các mốc giá đã đặt:\n${replaced.join('\n')}\n\nTiếp tục?`);
   }
 
   async #save() {
